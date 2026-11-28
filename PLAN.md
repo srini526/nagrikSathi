@@ -12,6 +12,7 @@ M0 through M6 passed their technical acceptance checks. The hackathon FAQ makes 
 | M5 | End-to-end integration and voice reliability | M4 | Multilingual journeys work with deterministic eligibility, isolated sessions, recoverable speech and accessible alternatives. | PASS for automated and synthetic browser acceptance. Manual checks pending. |
 | M6 | Release readiness and regression verification | M5 | Tests, production browser journeys, accessibility, privacy checks and the Linux container pass. Record remaining manual and hosted checks. | PASS for local release verification. Ready for M7 review. |
 | M7 | Hackathon Docker Compose compliance and release preparation | M6, Docker Engine and Compose. Provider keys are needed for the separate live check. | Plain `docker compose up` works from a clean copy without credentials. Verify local and live journeys, lifecycle, regression, repository hygiene and evaluator documentation. | PASS |
+| M7.1 | Conversational intelligence, navigation and focused voice | M7 | Fix the reported Marathi conversation, preserve verified screening, and verify the updated multilingual text and voice experience in local, live-provider and credential-free Compose runs. | PASS for automated, live-provider and synthetic Chrome acceptance. Physical and manual accessibility checks remain open. |
 | M8 | Hackathon submission | M7 and explicit approval | Prepare the investment-style idea deck and public or unlisted demo of at most three minutes, then submit through the hackathon portal with authorization. | Awaiting approval |
 
 ## M0 verification
@@ -205,3 +206,49 @@ The recording total includes the clip and transcript review. The initial rollout
 - Compared the three existing provider values with Git-visible files, reachable Git objects, both production frontend builds, Docker image configuration and history, and isolated service logs. No configured value matched. Common credential patterns and private filenames were also checked in source and history. The frontend container received none of the three provider environment variables.
 - The intended GitHub `origin` is public. The existing Vercel page and Render health returned HTTP 200. Render returned the exact approved Vercel CORS origin. The local release changes await publication. [GitHub](https://github.com/srini526/nagrikSathi) · [Vercel](https://nagriksaathi-eta.vercel.app) · [Render health](https://nagriksaathi-api.onrender.com/api/health)
 - The physical microphone, human listening, smartphone, and manual screen-reader checks remain open. The investment-style deck, demo video, and portal submission are outside M7.
+
+## M7.1 conversational intelligence, navigation and voice verification
+
+### Confirmed causes
+
+- The local router treated “eligibility criteria” as a personal assessment. The reported Marathi forms of Shravan Bal missed exact alias matching. The graph displayed retrieved records without resolving one and generic discovery could clear a current scheme. The semantic prompt saw masked text and recent intent labels. The response generator selected between two versions of one template.
+- The browser initialized its language from the browser locale and sent the chosen language on each chat request. The baseline reproduced the repeated scheme prompt with Marathi selected. That run returned Marathi, so it did not reproduce the earlier first-turn English answer. The local graph gave the request language precedence over an explicit spoken switch. An explicit switch now updates the browser language, subsequent replies and the speech synthesis locale.
+
+### Conversation and UI changes
+
+- Kept one LangGraph workflow and the existing deterministic eligibility and checklist services. Stored the active applicant's validated facts, beneficiary category and district, current scheme and goal, pending question and ambiguities, recently offered candidates, and latest assessment, checklist and repeatable response. History defaults to five screened exchanges within 2,400 characters. User numbers are masked in exchange history and household income is marked as confirmed in model context. Applicant changes clear prior applicant context and browser checklist ticks. Existing expiry, deletion, rate limits, and privacy screening apply.
+- Exact normalized names cover common Marathi, Hindi, English and transliterated spellings. Conservative fuzzy and semantic hints require confirmation. Candidate assessment uses the verified rules, and a second unresolved scheme attempt can fall back to applicant questions. Personal questions retain the active scheme. Published criteria, benefits, documents, application guidance and comparisons have distinct routes.
+- Simple commands and pending answers use deterministic processing. Complex interpretation can use one GPT-OSS request with bounded context and validated fields. A separate composition request may order approved fact references. Required references, order, uniqueness and provenance are checked in code. Invalid output falls back to localized verified text. Known schemes and ordinary discovery avoid embedding requests.
+- The keyboard-operable brand opens the welcome screen. Resume restores the same voice or text conversation. Navigation releases microphone tracks, cancels transcript review and stops audio. Submitted chat can finish in the background. The language menu supports keyboard and touch and keeps the existing processing lock. Focused voice mode shares the session with text and shows microphone level, turn status, the latest reply, replay and links to the detailed view. Manual review remains the default. Optional five-second submission is limited to server-approved low-risk questions about a confirmed scheme and can be stopped by editing or cancelling. Spoken reset requests require confirmation.
+
+### Regression and browser acceptance
+
+- 143 pytest tests passed, including the previous 123 checks and 20 new regressions. All 21 Vitest tests passed, including the previous 18 checks. The uv lock check, clean npm install, TypeScript check, local Vite build and Vercel-target production build passed. The existing LangChain FAISS integration emitted one deprecation warning.
+- In desktop Chrome, the language menu passed Space and Enter activation, arrow and Home navigation, Escape, and outside dismissal. The logo returned to welcome by keyboard, and Resume restored the same thread. In mobile-emulated Chrome, touch selection worked. Both audited views reported zero tagged WCAG 2.1 A/AA violations.
+- A synthetic Marathi microphone input passed live Sarvam transcription, manual review, grounded Marathi checklist chat, and live WAV playback. Browser timings were 1.480 s for transcription, 0.091 s for the submitted chat request and 4.834 s from the chat response until the synthesis response. The observed audio level responded to the recording. Going home while recording released the track without uploading. Going home during playback stopped audio. Replay could be interrupted by the microphone. The focused voice and text views used one conversation ID. [Desktop welcome](verification/m7.1/desktop-welcome.png) · [Desktop language menu](verification/m7.1/desktop-language-menu.png) · [Mobile listening](verification/m7.1/mobile-listening.png) · [Mobile voice reply](verification/m7.1/mobile-voice-reply.png)
+- Plain `docker compose up` served both healthy containers at localhost:3000 from an isolated evaluator copy with no `.env`, provider variables, installed dependencies on the host, or prebuilt index. Chrome verified same-origin requests, all three bundled guides, Marathi Shravan Bal criteria and preliminary eligibility, a checklist, and official citations. The backend ran as UID 10001 with FFmpeg and FFprobe and an empty FAISS directory. Recording and TTS stayed unavailable in this run.
+- Physical microphone, human listening, smartphone and manual screen-reader checks remain open. Potential ambiguity in pronunciation and privacy screening is still heuristic. Detailed official evidence retains English where a verified translation is unavailable. M7.1 is local for review.
+
+### Before and after in Marathi
+
+The baseline used the original local code with the Marathi language field. The final transcript used the same four inputs and live Cloudflare. The replies below are the API's speech text.
+
+| Exact user input | Before | After |
+| --- | --- | --- |
+| मला pension-ची गरज आहे. माझी eligibility criteria काय असेल? | महाराष्ट्रात श्रावणबाळ सेवा राज्य निवृत्तीवेतन योजना, इंदिरा गांधी राष्ट्रीय वृद्धापकाळ निवृत्तीवेतन योजना, संजय गांधी निराधार अनुदान योजना यांची माहिती उपलब्ध आहे. तुम्हाला कोणती पेन्शन योजना तपासायची आहे? | आणखी एका माहितीवरून योग्य पर्याय शोधता येईल. अर्जदाराचे पूर्ण वय किती वर्षे आहे? |
+| श्रवण बाळ सेवा State Pension Scheme-ची Eligibility Criteria काय आहे? | महाराष्ट्रात श्रावणबाळ सेवा राज्य निवृत्तीवेतन योजना, इंदिरा गांधी राष्ट्रीय वृद्धापकाळ निवृत्तीवेतन योजना, संजय गांधी निराधार अनुदान योजना यांची माहिती उपलब्ध आहे. तुम्हाला कोणती पेन्शन योजना तपासायची आहे? | श्रावणबाळ सेवा राज्य निवृत्तीवेतन योजना या योजनेसाठी वय किमान 65 वर्षे आणि महाराष्ट्रातील रहिवास साधारणपणे किमान 15 वर्षे असावा. कुटुंब दारिद्र्यरेषेखालील कुटुंबांच्या बीपीएल यादीत असावे किंवा वार्षिक उत्पन्नाची अट पूर्ण करावी. राज्याच्या माहितीनुसार उत्पन्न 21,000 रुपयांपेक्षा कमी असावे. बरोबर 21,000 रुपये असल्यास अधिकृत स्रोत वेगवेगळे असल्याने तहसीलदारांकडे खात्री करा. पात्र दिव्यांग गटांसाठी प्रकाशित मर्यादा 50,000 रुपयांपर्यंत आहे. विधवांसाठी रहिवासातील सूट आणि इतर मासिक सरकारी मदतीबद्दल कार्यालयात विचारा. |
+| मला महाराष्ट्रात श्रवणबाळसेवा राज्य निरुद्योग योजनेवरची माहिती पाहिजे. | मी महाराष्ट्रातील पेन्शन योजना, प्राथमिक पात्रता, कागदपत्रे आणि अर्ज याबद्दल मदत करू शकतो. | आपण पात्रतेच्या अटी पाहिल्या. आता किती रक्कम मिळते आणि अर्ज कुठे द्यायचा ते पाहू. श्रावणबाळ सेवा राज्य निवृत्तीवेतन योजना या योजनेत पात्र लाभार्थ्यांसाठी केवळ राज्य योजनेची सामान्य रक्कम दरमहा 1500 रुपये आहे. विहित अर्ज तलाठी कार्यालयात किंवा तहसीलदारांच्या विशेष सहाय्य शाखेत मागा. अर्ज दिल्यावर पावती घ्या. |
+| मी पेन्शन योजनेसाठी पात्र आहे का? | महाराष्ट्रात श्रावणबाळ सेवा राज्य निवृत्तीवेतन योजना, इंदिरा गांधी राष्ट्रीय वृद्धापकाळ निवृत्तीवेतन योजना, संजय गांधी निराधार अनुदान योजना यांची माहिती उपलब्ध आहे. तुम्हाला कोणती पेन्शन योजना तपासायची आहे? | श्रावणबाळ सेवा राज्य निवृत्तीवेतन योजना या योजनेची तपासणी पुढे नेण्यासाठी अजून एक माहिती हवी आहे. अर्जदार सध्या कोणत्या राज्यात राहतात? |
+
+### Live Cloudflare requests and latency
+
+Measured on 28 November 2026 through the local FastAPI test client against live Workers AI. All 15 turns returned `ok`. Six GPT-OSS HTTP requests returned 200, with zero embedding requests. The longest turn used one interpretation request and one composition request. The BGE-M3 and FAISS integration is covered by the embedding contract and index persistence tests.
+
+| Journey or turn | Actual GPT-OSS requests | GPT-OSS time | Endpoint time |
+| --- | ---: | ---: | ---: |
+| Marathi 1, general personal eligibility | 1 interpretation | 2.445 s | 2.462 s |
+| Marathi 2, Shravan Bal criteria | 1 composition | 2.275 s | 2.283 s |
+| Marathi 3, benefit and application overview | 1 composition | 1.102 s | 1.112 s |
+| Marathi 4, personal eligibility follow-up | 0 | 0 s | 0.007 s |
+| Hindi/Hinglish, application, criteria and checklist, 4 turns | 1 composition | 1.887 s | 0.006–1.897 s per turn |
+| English, IGNOAPS eligibility, corrected age and benefit, 7 turns | 1 interpretation and 1 composition | 1.932 s + 1.477 s | 0.006–3.418 s per turn |

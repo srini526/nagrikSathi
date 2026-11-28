@@ -17,6 +17,7 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', fetchMock)
   vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-IN')
+  vi.spyOn(window, 'scrollTo').mockImplementation(() => undefined)
   fetchMock.mockReset()
   host = document.createElement('div')
   document.body.append(host)
@@ -65,11 +66,10 @@ it('waits through cold startup without treating a loading page or alternate JSON
   expect(host.querySelector('h1')?.textContent).toBe('Namaste, how can we help?')
   expect(button('.mic-button').disabled).toBe(true)
   expect(button('.suggestion').disabled).toBe(true)
-  const select = host.querySelector('select')!
   act(() => {
-    select.value = 'mr'
-    select.dispatchEvent(new Event('change', { bubbles: true }))
+    button('.language-trigger').click()
   })
+  act(() => button('[role=menuitemradio][lang=mr]').click())
   expect(serviceStatus()).toBe('नागरिकसाथीशी जोडत आहे…')
   act(() => button('.guide-button').click())
   expect(guide).toHaveBeenCalledOnce()
@@ -173,4 +173,48 @@ it('uses the browser origin for Compose and keeps text available when speech is 
   } finally {
     vi.unstubAllEnvs()
   }
+})
+
+it('keeps the welcome view open when a pending answer arrives and resumes the same session', async () => {
+  let finishChat!: (response: Response) => void
+  const reply = Response.json({
+    conversation_id: 'session', language: 'en', display_text: 'Here is the answer.', status: 'ok',
+    eligibility: null, scheme_cards: [], benefits: [], application_steps: [], sources: [],
+  })
+  fetchMock.mockResolvedValueOnce(health()).mockResolvedValueOnce(voice())
+    .mockResolvedValueOnce(Response.json({ conversation_id: 'session' }))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishChat = resolve }))
+  await mount()
+  await act(async () => button('.suggestion').click())
+  expect(button('.language-trigger').disabled).toBe(true)
+  act(() => button('.brand').click())
+  expect(host.querySelector('.welcome')).not.toBeNull()
+  await act(async () => finishChat(reply))
+  expect(host.querySelector('.welcome')).not.toBeNull()
+  expect(host.querySelector('.turn')).toBeNull()
+  act(() => button('.resume-button').click())
+  expect(host.querySelector('.turn')?.textContent).toContain('Here is the answer.')
+  act(() => button('.open-voice').click())
+  expect(host.querySelector('.focused-reply')?.textContent).toContain('Here is the answer.')
+  expect(paths()).toEqual(['/api/health', '/api/voice/status', '/api/conversations', '/api/chat'])
+})
+
+it('supports language-menu focus, arrow keys, Escape and outside dismissal', async () => {
+  fetchMock.mockResolvedValueOnce(health()).mockResolvedValueOnce(voice())
+  await mount()
+  const menu = button('.language-trigger')
+  const key = (value: string) => document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: value, bubbles: true }))
+  act(() => { menu.focus(); key('ArrowDown') })
+  expect(document.activeElement?.textContent).toBe('English')
+  act(() => key('ArrowUp'))
+  expect(document.activeElement?.textContent).toBe('हिन्दी')
+  act(() => key('Escape'))
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
+  expect(document.activeElement).toBe(menu)
+  act(() => menu.click())
+  act(() => button('[role=menuitemradio][lang=mr]').click())
+  expect(document.documentElement.lang).toBe('mr')
+  act(() => menu.click())
+  act(() => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })))
+  expect(menu.getAttribute('aria-expanded')).toBe('false')
 })

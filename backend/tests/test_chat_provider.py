@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from chat.graph import ConversationGraph, new_context
-from chat.models import ChatRequest, Classification, Wording
+from chat.models import ChatRequest, Classification, Composition
 from chat.providers import InvalidProviderOutput, ProviderError, Settings, WorkersAI, WorkersEmbeddings
 from chat.retrieval import SchemeRetriever
 from schemes.knowledge import load_knowledge_base
@@ -114,16 +114,16 @@ def test_lexical_and_faiss_multilingual_search_persistence_and_invalidation(tmp_
                 assert first.metadata['scheme_id'] == expected
                 assert first.metadata['topic'] == topic and first.metadata['verified_on'] and first.metadata['sources']
                 assert first.metadata['limitations']
-            assert batch_sizes == [12, 1, 1]
+            assert batch_sizes == [12, 1]
             restored = SchemeRetriever(knowledge, config, WorkersEmbeddings(provider))
             assert restored.path == retrieval.path and restored.path.is_file()
             assert not (await restored.search('IGNOAPS')).used_fallback
-            assert batch_sizes == [12, 1, 1, 1]
+            assert batch_sizes == [12, 1, 1]
             top_one = settings(tmp_path, chat_retrieval_top_k=1)
             semantic = SchemeRetriever(knowledge, top_one, WorkersEmbeddings(provider))
             result = await semantic.search('Tell me more', topic='application')
             assert [doc.metadata['scheme_id'] for doc in result.documents] == ['sanjay_gandhi']
-            assert batch_sizes == [12, 1, 1, 1, 1]
+            assert batch_sizes == [12, 1, 1, 1]
             changed = settings(tmp_path, embedding_model='another-model')
             assert SchemeRetriever(knowledge, changed, WorkersEmbeddings(provider)).path != retrieval.path
             changed_knowledge = knowledge.model_copy(update={'sources': tuple(reversed(knowledge.sources))})
@@ -166,12 +166,12 @@ def test_mocked_graph_terminates_and_model_cannot_invent_facts(tmp_path):
     asyncio.run(run())
 
 
-def test_successful_wording_only_selects_an_approved_option(tmp_path):
+def test_successful_composition_references_approved_facts(tmp_path):
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: completion({'option': 'with_context'}))) as client:
+        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: completion({'facts': ['answer', 'route']}))) as client:
             provider = WorkersAI(settings(tmp_path), client)
-            result = await provider.structured('Choose an option', {}, Wording)
-            assert result.option == 'with_context'
+            result = await provider.structured('Compose from fact IDs', {}, Composition)
+            assert result.facts == ('answer', 'route')
 
     asyncio.run(run())
 

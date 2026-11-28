@@ -6,6 +6,7 @@ import tempfile
 import time
 import unicodedata
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 from langchain_core.documents import Document
 
@@ -14,7 +15,11 @@ from schemes.knowledge import KnowledgeBase
 from .providers import ProviderError, Settings, WorkersEmbeddings
 
 ALIASES = {
-    'shravan_bal': ('shravan bal', 'shrawan bal', 'shravanbal', 'श्रावण बाळ', 'श्रवण बाल', 'श्रावणबाल'),
+    'shravan_bal': (
+        'shravan bal', 'shrawan bal', 'shravanbal', 'shrawanbal', 'sravan bal',
+        'श्रावण बाळ', 'श्रावणबाळ', 'श्रवण बाल', 'श्रावणबाल', 'श्रवण बाळ', 'श्रवणबाळ', 'श्रवणबाल',
+        'श्रवणबाळसेवा', 'श्रावणबाळसेवा', 'श्रावणबालसेवा', 'श्रवणबालसेवा',
+    ),
     'ignoaps': ('indira gandhi', 'indira pension', 'इंदिरा गांधी', 'इंदिरा पेंशन', 'nsap'),
     'sanjay_gandhi': ('sanjay gandhi', 'niradhar anudan', 'संजय गांधी', 'निराधार अनुदान'),
 }
@@ -29,7 +34,7 @@ TOPICS = {
 def normalize(text: str) -> str:
     return ' '.join(''.join(
         char if unicodedata.category(char)[0] in 'LMN' or char == '_' else ' '
-        for char in unicodedata.normalize('NFKC', text).casefold()
+        for char in unicodedata.normalize('NFKC', text).casefold() if unicodedata.category(char) != 'Cf'
     ).split())
 
 
@@ -99,7 +104,22 @@ class SchemeRetriever:
         return tuple(documents)
 
     def named_schemes(self, text: str) -> tuple[str, ...]:
+        text = normalize(text)
         return tuple(key for key, aliases in self.aliases.items() if any(contains(text, alias) for alias in aliases))
+
+    def fuzzy_schemes(self, text: str) -> tuple[str, ...]:
+        words = text.split()
+        windows = {''.join(words[index:index + length]) for index in range(len(words)) for length in (1, 2, 3)}
+        return tuple(
+            key for key in self.aliases
+            if any(
+                len(anchor) >= 7 and abs(len(anchor) - len(window)) <= 1
+                and anchor[:2] == window[:2]
+                and SequenceMatcher(None, anchor, window, autojunk=False).ratio() >= 1 - 1 / len(anchor)
+                for alias in ALIASES.get(key, ()) for anchor in (normalize(alias).replace(' ', ''),)
+                for window in windows
+            )
+        )
 
     def _local_score(self, query: str, doc: Document, topic: str | None) -> int:
         scheme_id = doc.metadata['scheme_id']
@@ -169,7 +189,8 @@ class SchemeRetriever:
                 self._last_failure = time.monotonic()
                 raise
 
-    async def search(self, query: str, *, scheme_ids: tuple[str, ...] = (), topic: str | None = None) -> SearchResult:
+    async def search(self, query: str, *, scheme_ids: tuple[str, ...] = (), topic: str | None = None,
+                     semantic: bool = True) -> SearchResult:
         normalized = normalize(query)
         scheme_ids = scheme_ids or self.named_schemes(normalized)
         candidates = tuple(doc for doc in self.documents if (
@@ -180,6 +201,8 @@ class SchemeRetriever:
         local = sorted(candidates, key=lambda doc: self._local_score(normalized, doc, topic), reverse=True)
         if not self.embeddings.provider.enabled:
             return SearchResult(tuple(local[:top_k]), True)
+        if not semantic:
+            return SearchResult(tuple(local), False)
         try:
             store = await self._index()
             if len(local) == 1:

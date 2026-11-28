@@ -20,6 +20,7 @@ type RecordingOptions = {
   maxBytes: number
   signal: AbortSignal
   onElapsed: (seconds: number) => void
+  onLevel?: (level: number) => void
   onComplete: (audio: Blob) => void
   onError: (issue: RecordingIssue) => void
 }
@@ -56,6 +57,8 @@ export async function startRecording(options: RecordingOptions) {
   let finished = false
   let timer: ReturnType<typeof setInterval> | undefined
   let limit: ReturnType<typeof setTimeout> | undefined
+  let monitor: ReturnType<typeof setInterval> | undefined
+  let audioContext: AudioContext | undefined
   const stop = () => {
     if (recorder.state !== 'inactive') recorder.stop()
     release()
@@ -64,6 +67,8 @@ export async function startRecording(options: RecordingOptions) {
     finished = true
     clearInterval(timer)
     clearTimeout(limit)
+    clearInterval(monitor)
+    if (audioContext) void audioContext.close().catch(() => undefined)
     options.signal.removeEventListener('abort', cancel)
     stop()
   }
@@ -103,6 +108,22 @@ export async function startRecording(options: RecordingOptions) {
   } catch {
     cancel()
     throw new RecordingError('microphoneError')
+  }
+  if (options.onLevel && typeof AudioContext !== 'undefined') {
+    try {
+      audioContext = new AudioContext()
+      const analyser = audioContext.createAnalyser()
+      audioContext.createMediaStreamSource(stream).connect(analyser)
+      const samples = new Float32Array(analyser.fftSize)
+      void audioContext.resume().catch(() => undefined)
+      monitor = setInterval(() => {
+        analyser.getFloatTimeDomainData(samples)
+        const rms = Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length)
+        options.onLevel?.(Math.min(1, rms * 5))
+      }, 100)
+    } catch {
+      // Recording remains available on devices without an audio activity analyser.
+    }
   }
   const started = performance.now()
   timer = setInterval(() => options.onElapsed(Math.floor((performance.now() - started) / 1000)), 250)

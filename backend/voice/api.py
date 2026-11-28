@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 
+from chat.interpret import safe_voice_question
 from chat.models import Contract, ConversationID
 from chat.sessions import SessionExpired, SessionNotFound, VoiceReply
 
@@ -35,6 +36,10 @@ class VoiceStatus(BaseModel):
 class SynthesisRequest(Contract):
     conversation_id: ConversationID
     response_id: ConversationID
+
+
+class ReviewedTranscript(Transcript):
+    auto_submit_safe: Literal[True] | None = None
 
 
 class VoiceService:
@@ -96,7 +101,7 @@ async def status(request: Request, response: Response) -> VoiceStatus:
         media_type: {'schema': {'type': 'string', 'format': 'binary'}} for media_type in AUDIO_FORMATS
     }},
 })
-async def transcribe(request: Request, response: Response) -> Transcript:
+async def transcribe(request: Request, response: Response) -> ReviewedTranscript:
     voice: VoiceService = request.app.state.voice
     settings = voice.provider.settings
     try:
@@ -126,7 +131,7 @@ async def transcribe(request: Request, response: Response) -> Transcript:
     except (TimeoutError, ClientDisconnect):
         raise HTTPException(408, 'The recording upload was interrupted. Please try again.', headers=NO_STORE) from None
     response.headers.update(NO_STORE)
-    return result
+    return ReviewedTranscript(**result.model_dump(), auto_submit_safe=True if safe_voice_question(result.transcript) else None)
 
 
 @router.post('/synthesize', response_class=Response, responses={

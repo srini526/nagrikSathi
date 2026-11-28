@@ -44,6 +44,8 @@ Press `Ctrl+C` in the Compose terminal to stop both services. To remove the stop
 
 ## Screenshots
 
+M7.1 local Chrome captures include the desktop language menu and the Marathi voice view at a mobile viewport. The mobile run used synthetic microphone input. [Desktop welcome](verification/m7.1/desktop-welcome.png) · [Language menu](verification/m7.1/desktop-language-menu.png) · [Mobile listening](verification/m7.1/mobile-listening.png) · [Mobile reply](verification/m7.1/mobile-voice-reply.png)
+
 Captured in Chrome at `http://localhost:3000`. [Credential-free welcome](verification/m7-compose/offline-english-welcome.png) · [Credential-free Marathi checklist](verification/m7-compose/offline-marathi-checklist.png) · [Live Marathi transcript review](verification/m7-compose/live-marathi-transcript.png) · [Live Marathi playback](verification/m7-compose/live-marathi-reply.png)
 
 Earlier public Vercel captures include a 390 × 844 viewport and a synthetic Marathi microphone recording.
@@ -72,7 +74,7 @@ flowchart LR
     API -->|"Validate and normalize audio"| FFmpeg["FFmpeg and FFprobe"]
     API <-->|"STT and TTS"| Sarvam["Sarvam Saaras v4 and Bulbul v3"]
     API --> Graph["LangGraph conversation"]
-    Graph <-->|"Intent and approved wording"| LLM["Cloudflare GPT-OSS"]
+    Graph <-->|"Contextual intent and verified fact references"| LLM["Cloudflare GPT-OSS"]
     Graph --> Retriever["LangChain FAISS and local keyword retrieval"]
     Retriever <-->|"Embeddings"| BGE["Cloudflare BGE-M3"]
     Retriever --> Catalog["Verified public scheme catalog"]
@@ -83,11 +85,11 @@ flowchart LR
 
 **Stack.** React, TypeScript, Vite, locally bundled Noto Sans fonts, and browser MediaRecorder. FastAPI and Python 3.12 with uv, LangGraph, LangChain FAISS, Cloudflare Workers AI, Sarvam, and FFmpeg. Compose builds the static frontend with Node and serves it through Nginx. The backend runs in its existing non-root Linux image with one worker and an internal port of 10000.
 
-**Voice.** Choose a language and play the spoken guide. Consent to Sarvam processing, start and finish a recording, then review the returned transcript. After confirmation, the browser sends the reviewed text to chat. The app displays the grounded response and requests speech for that reply. If playback needs a user gesture, select **Play reply**. The text composer remains available during voice failures.
+**Voice.** Choose a reply language and optionally listen to the bundled guide. Consent to Sarvam processing, then tap the microphone to enter the focused voice conversation. Tap again to finish and review the transcript before sending. Settings offer an optional five-second review for a small allowlist of simple questions about the confirmed scheme. The focused view shows the latest reply, playback controls and links to text and scheme evidence. The logo opens the welcome screen and stops recording or playback. **Resume conversation** returns to the same session. **New conversation** clears it.
 
-**Rules and retrieval.** The backend validates the catalog on startup. LangGraph classifies intent, retrieves relevant records, and invokes deterministic eligibility and checklist rules. Rules and catalog evidence supply eligibility, benefits, documents, and citations. GPT-OSS helps classify requests and choose approved wording. BGE-M3 embeddings power FAISS retrieval, backed by local exact-name and keyword matching during provider failures. The index holds public scheme information and can rebuild on demand.
+**Rules and retrieval.** LangGraph separates published criteria from personal screening, identifies multilingual scheme names, and keeps the active scheme for follow-ups. Applicant facts and the verified catalog drive deterministic assessments, checklists and citations. GPT-OSS interprets ambiguous requests from bounded context and can assemble spoken answers from approved fact references. A fuzzy or semantic scheme match needs confirmation. BGE-M3 and FAISS can rank unresolved candidates. Known schemes and ordinary local guidance use catalog lookups. The index holds public scheme information and can rebuild on demand.
 
-**Privacy and safety.** Recordings are sent to Sarvam after consent and processed in memory. Keep Aadhaar numbers, OTPs, bank details, and other private information out of recordings. Detected private identifiers and credentials in transcripts and typed messages are screened before chat provider processing. Temporary sessions retain bounded applicant facts, intent history, and the latest repeatable reply. Speech synthesis is tied to that reply, and cached audio is bounded. The API uses request limits, provider timeouts, and an explicit origin allowlist. Compose passes credentials only to the backend at runtime. Nginx streams API audio and both containers disable access logs.
+**Privacy and safety.** Recordings are sent to Sarvam after consent and processed in memory. Keep Aadhaar numbers, OTPs, bank details, and other private information out of recordings. Detected private identifiers and credentials in transcripts and typed messages are screened before chat provider processing. Temporary sessions keep structured applicant facts, recent screened exchanges with user numerals masked, and the latest assessment, checklist and repeatable reply. The default history is five exchanges within 2,400 characters, controlled by `CHAT_HISTORY_LIMIT` and `CHAT_CONTEXT_CHAR_BUDGET`. Speech synthesis is tied to the latest reply, and cached audio is bounded. The API uses request limits, provider timeouts, and an explicit origin allowlist. Compose passes credentials only to the backend at runtime. Nginx streams API audio and both containers disable access logs.
 
 See the [technical architecture](submission/TECHNICAL_ARCHITECTURE.md) for endpoint contracts and the voice sequence.
 
@@ -123,6 +125,8 @@ The local development settings are in [backend/.env.example](backend/.env.exampl
 4. Set Render `CORS_ORIGINS` to the exact deployed Vercel frontend origin. Leave forwarded headers untrusted until the proxy peers and header behavior are verified. Per-process request budgets and concurrency limits remain in force. Verify the browser's cross-origin HTTPS requests, recording permission, and blocked origins before the public demo. [Render ingress guidance](https://render.com/articles/how-to-proxy-analytics-through-your-own-domain)
 
 ## Verification
+
+See the [M7.1 verification record](PLAN.md#m71-conversational-intelligence-navigation-and-voice-verification) for the current regression totals, Marathi transcripts, and live provider timings. The table below describes the M7 release baseline.
 
 | Check | Recorded result |
 | --- | --- |

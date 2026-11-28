@@ -224,8 +224,10 @@ def test_provider_failure_preserves_deterministic_results(client, monkeypatch):
     key = create(client)
     unsupported = send(client, key, 'What is the capital of France?')
     assert unsupported.intent == 'unsupported_request' and unsupported.status == 'degraded'
-    reply = send(client, key, 'श्रवण बाल लाभ किती मिळते?')
-    assert reply.scheme_ids == ('shravan_bal',) and reply.status == 'degraded' and reply.benefits
+    reply = send(client, key, 'श्रवण बाल योजनेच्या पात्रतेच्या अटी काय?')
+    assert reply.scheme_ids == ('shravan_bal',) and reply.status == 'degraded' and '65' in reply.speech_text
+    benefit = send(client, key, 'श्रवण बाल लाभ किती मिळते?')
+    assert benefit.scheme_ids == ('shravan_bal',) and benefit.benefits
 
 
 def test_delete_invalidates_active_and_queued_turns():

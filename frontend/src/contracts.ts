@@ -48,12 +48,15 @@ export type Checklist = {
   disclaimer: string
 }
 export type ChatReply = {
+  active_scheme_id?: string | null
+  applicant_changed?: boolean
   conversation_id: string
   intent: string
   language: Language
   display_text: string
   scheme_cards: SchemeCard[]
   eligibility: Assessment | null
+  candidate_assessments?: Assessment[]
   checklist: Checklist | null
   benefits: Benefit[]
   application_steps: Evidence[]

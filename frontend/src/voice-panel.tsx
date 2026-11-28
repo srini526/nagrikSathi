@@ -5,7 +5,9 @@ import type { useConversation } from './use-conversation'
 
 type Chat = ReturnType<typeof useConversation>
 
-export function VoicePanel({ chat, t, onType }: { chat: Chat; t: Translate; onType: () => void }) {
+export function VoicePanel({ chat, t, onType, onRecord = chat.record, focused = false }: {
+  chat: Chat; t: Translate; onType: () => void; onRecord?: () => void; focused?: boolean
+}) {
   const { phase, voice, error } = chat
   const recording = phase === 'recording'
   const ready = ['idle', 'speaking', 'synthesizing'].includes(phase)
@@ -30,13 +32,13 @@ export function VoicePanel({ chat, t, onType }: { chat: Chat; t: Translate; onTy
           {t(chat.guidePlaying ? 'stopGuide' : 'listenGuide')}
         </button>
       </div>
-      <p className="voice-intro">{t('voiceIntro')}</p>
+      {(!focused || !chat.consent) && <p className="voice-intro">{t('voiceIntro')}</p>}
       <div className="voice-interaction">
         <div className="mic-frame">
           <button className="mic-button" type="button" aria-label={action}
             aria-describedby={chat.backendReady ? 'voice-activity' : 'service-status'}
             disabled={!recording && (!ready || !available || !chat.consent)}
-            onClick={() => void chat.record()}>
+            onClick={onRecord}>
             {recording ? <Square aria-hidden="true" fill="currentColor" />
               : busy ? <LoaderCircle className="spinner" aria-hidden="true" />
                 : <Mic aria-hidden="true" />}
@@ -51,6 +53,9 @@ export function VoicePanel({ chat, t, onType }: { chat: Chat; t: Translate; onTy
           {recording && <p className="timer" aria-label={t('timer')}>
             {number.format(chat.elapsed)} / {number.format(voice?.max_audio_seconds ?? 0)} s
           </p>}
+          {recording && focused && <div className="audio-level" aria-hidden="true">
+            <span ref={chat.audioBar} style={{ transform: 'scaleX(0)' }} />
+          </div>}
           {['permission', 'recording', 'transcribing'].includes(phase) && (
             <button type="button" className="quiet-button" onClick={chat.cancelRecording}>{t('cancelRecording')}</button>
           )}
@@ -70,9 +75,9 @@ export function VoicePanel({ chat, t, onType }: { chat: Chat; t: Translate; onTy
       {chat.canRetryVoice && phase === 'idle' && (
         <button type="button" className="quiet-button" onClick={chat.retryVoiceStatus}>{t('retryVoice')}</button>
       )}
-      <button type="button" className="quiet-button type-link" onClick={onType}>
+      {!focused && <button type="button" className="quiet-button type-link" onClick={onType}>
         <Keyboard aria-hidden="true" />{t('typeInstead')}
-      </button>
+      </button>}
     </section>
   )
 }
@@ -96,6 +101,9 @@ export function TranscriptReview({ chat, t }: { chat: Chat; t: Translate }) {
       <textarea id="transcript" rows={3} aria-describedby="review-note" maxLength={1200}
         value={transcript.transcript} readOnly={!reviewing} lang={transcript.language}
         onChange={(event) => chat.editTranscript(event.currentTarget.value)} />
+      {chat.countdown !== undefined && <p className="review-countdown" role="timer">
+        {t('sendingSoon')} {new Intl.NumberFormat(locales[chat.language]).format(chat.countdown)} {t('seconds')}
+      </p>}
       {error && <p className="alert" role="alert"><CircleAlert aria-hidden="true" />{t(error)}</p>}
       <div className="actions">
         <button className="primary-button" type="submit" disabled={!chat.backendReady || !reviewing || !transcript.transcript.trim()}>
@@ -104,18 +112,21 @@ export function TranscriptReview({ chat, t }: { chat: Chat; t: Translate }) {
         <button className="outline-button" type="button" disabled={!reviewing} onClick={() => void chat.record()}>
           <RotateCcw aria-hidden="true" />{t('recordAgain')}
         </button>
+        {chat.countdown !== undefined && <button className="outline-button" type="button" onClick={chat.stopAutoSend}>
+          {t('keepReviewing')}
+        </button>}
         <button className="quiet-button" type="button" disabled={!reviewing} onClick={chat.discardTranscript}>{t('cancel')}</button>
       </div>
     </form>
   )
 }
 
-export function TextComposer({ chat, t, input }: {
-  chat: Chat; t: Translate; input: React.RefObject<HTMLTextAreaElement | null>
+export function TextComposer({ chat, t, input, onSubmit = chat.submit }: {
+  chat: Chat; t: Translate; input: React.RefObject<HTMLTextAreaElement | null>; onSubmit?: () => void
 }) {
   const canSend = chat.backendReady && ['idle', 'speaking', 'synthesizing'].includes(chat.phase)
   return (
-    <form className="text-form" onSubmit={(event) => { event.preventDefault(); void chat.submit() }}>
+    <form className="text-form" onSubmit={(event) => { event.preventDefault(); void onSubmit() }}>
       <label htmlFor="message">{t('typeInstead')}</label>
       <div className="text-row">
         <textarea ref={input} id="message" rows={2} maxLength={1200} value={chat.draft}

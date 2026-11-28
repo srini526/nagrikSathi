@@ -22,7 +22,8 @@ class Settings(BaseSettings):
     chat_index_dir: Path = Path(__file__).resolve().parents[1] / '.chat-index'
     chat_session_ttl_seconds: int = Field(default=1800, ge=1, le=86400)
     chat_session_capacity: int = Field(default=128, ge=1, le=4096)
-    chat_history_limit: int = Field(default=8, ge=1, le=32)
+    chat_history_limit: int = Field(default=5, ge=1, le=32)
+    chat_context_char_budget: int = Field(default=2400, ge=256, le=8000)
 
 
 class ProviderError(RuntimeError):

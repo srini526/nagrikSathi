@@ -43,7 +43,10 @@ LANGUAGE_NAMES: dict[Language, tuple[str, ...]] = {
 }
 MARATHI = ('मला', 'माझं', 'माझे', 'माझी', 'माझ्या', 'वय', 'आहे', 'पेन्शन', 'कागदपत्रे', 'सांगा', 'किती', 'नाही', 'राहतो', 'राहते', 'मराठीत', 'mala', 'majha', 'majhe', 'ahe', 'aahe', 'sanga', 'rahto')
 HINDI = ('मुझे', 'मेरा', 'मेरी', 'मेरे', 'उम्र', 'है', 'हूँ', 'पेंशन', 'चाहिए', 'बताइए', 'कितना', 'दस्तावेज', 'mujhe', 'mera', 'meri', 'hai', 'chahiye', 'karna', 'kaise', 'batao', 'kitna', 'lagte', 'kya')
-SELF = ('i am', 'i live', 'my age', 'my income', 'for myself', 'for me', 'माझं वय', 'माझे वय', 'माझी माहिती', 'मेरी उम्र', 'मेरी आय', 'मेरे लिए', 'my household', 'meri umar', 'mera age', 'mera income', 'majhe vay', 'majha age', 'माझ्यासाठी')
+SELF = ('i am', 'am i', 'i live', 'my age', 'my income', 'my eligibility', 'for myself', 'for me',
+        'माझं वय', 'माझे वय', 'माझी माहिती', 'माझी पात्रता', 'मी पात्र', 'मी पेन्शन',
+        'मेरी उम्र', 'मेरी आय', 'मेरे लिए', 'क्या मैं', 'my household', 'meri umar', 'mera age', 'mera income',
+        'majhe vay', 'majha age', 'माझ्यासाठी')
 RELATIONS = {
     'mother': ('mother', 'mom', 'mummy', 'maa', 'aai', 'माँ', 'मां', 'मम्मी', 'आई', 'आईसाठी', 'आईचे'),
     'father': ('father', 'dad', 'papa', 'pitaji', 'baba', 'पिता', 'पिताजी', 'पापा', 'वडील', 'वडिलांचे', 'बाबा', 'बाबांसाठी'),
@@ -65,15 +68,35 @@ MAHARASHTRA = ('maharashtra', 'maharashtrat', 'महाराष्ट्र', 
 UNCERTAIN = ('not sure', 'don t know', 'do not know', 'maybe', 'माहित नाही', 'माहीत नाही', 'पता नहीं', 'शायद')
 
 ROUTES = {
-    Intent.RESET: ('reset conversation', 'reset', 'start over', 'नई बातचीत', 'फिर से शुरू', 'नव्याने सुरू', 'पुन्हा सुरू', 'रीसेट'),
-    Intent.REPEAT: ('repeat', 'say again', 'फिर से बताओ', 'दोबारा', 'पुन्हा सांगा', 'परत सांगा', 'dobara'),
+    Intent.RESET: ('reset conversation', 'reset', 'start over', 'new conversation', 'नई बातचीत', 'नई बातचीत शुरू',
+                   'नया संवाद', 'फिर से शुरू', 'नव्याने सुरू', 'नवीन संवाद', 'नवीन संभाषण', 'पुन्हा सुरू', 'रीसेट'),
+    Intent.REPEAT: ('repeat', 'say again', 'फिर से बताओ', 'फिर से सुनाओ', 'दोबारा', 'पुन्हा सांगा', 'परत सांगा',
+                    'पुन्हा ऐकवा', 'उत्तर पुन्हा', 'dobara'),
     Intent.CHECKLIST: ('checklist', 'document list', 'कागदपत्रांची यादी', 'दस्तावेजों की सूची', 'कागजात की लिस्ट'),
     Intent.DOCUMENTS: ('documents', 'document', 'papers', 'कागदपत्रे', 'कागदपत्र', 'कागदपत्रांची', 'कागदपत्रं', 'दस्तावेज', 'दस्तावेज़', 'कागजात', 'कागज़ात', 'kagaz', 'kagaj', 'kagazat', 'kagadpatre'),
     Intent.BENEFITS: ('benefit', 'benefits', 'amount', 'how much', 'payment', 'रक्कम', 'राशि', 'किती मिळते', 'किती पैसे', 'कितना मिलता', 'कितने पैसे', 'kitna', 'kitne paise', 'kiti paise'),
     Intent.APPLICATION: ('apply', 'application', 'where to go', 'form', 'अर्ज', 'आवेदन', 'अप्लाई', 'फॉर्म', 'apply karna', 'arj'),
-    Intent.ELIGIBILITY: ('eligible', 'eligibility', 'qualify', 'पात्र', 'पात्रता', 'योग्य', 'योग्यता', 'हकदार', 'patra', 'patrata', 'yogya'),
+    Intent.ELIGIBILITY: ('eligible', 'eligibility', 'qualify', 'पात्र', 'पात्रता', 'पात्रतेच्या', 'पात्रतेचे', 'योग्य',
+                         'योग्यता', 'हकदार', 'patra', 'patrata', 'yogya'),
     Intent.DISCOVERY: ('pension', 'pensions', 'scheme', 'schemes', 'पेन्शन', 'पेंशन', 'पेन्शनची', 'योजना', 'निवृत्तीवेतन', 'yojana'),
 }
+
+PERSONAL = ('am i', 'can i qualify', 'do i qualify', 'can she', 'can he', 'is she eligible', 'is he eligible',
+            'check my', 'my eligibility', 'माझी पात्रता', 'माझी eligibility', 'मी पात्र', 'मी पेन्शन', 'पात्र आहे का',
+            'पात्र ठरेन', 'मेरी पात्रता', 'क्या मैं', 'मेरे लिए', 'mere liye', 'eligible hun', 'eligible hoon')
+CRITERIA = ('criteria', 'requirements', 'conditions', 'rules', 'अटी', 'निकष', 'शर्तें', 'शर्त', 'मानदंड',
+            'who qualifies', 'who is eligible', 'कोण पात्र', 'कौन पात्र', 'कौन योग्य')
+NEW_SEARCH = ('find other schemes', 'another scheme', 'new search', 'start a new search', 'other schemes',
+              'which pension schemes', 'find pension schemes', 'दुसरी योजना', 'इतर योजना', 'नवी योजना शोधा',
+              'कोणत्या पेन्शन योजना', 'दूसरी योजना', 'अन्य योजनाएँ', 'कौन सी पेंशन योजनाएँ')
+DETAIL = ('in detail', 'full details', 'सविस्तर', 'विस्तार से', 'पूरी जानकारी')
+
+SAFE_VOICE_QUESTIONS = (
+    'what documents do i need', 'which documents are required', 'how do i apply', 'where do i apply',
+    'what are the benefits', 'what is the benefit', 'कागदपत्रे कोणती लागतील', 'कोणती कागदपत्रे लागतील',
+    'अर्ज कसा करायचा', 'अर्ज कुठे करायचा', 'किती रक्कम मिळते', 'कौन से दस्तावेज चाहिए',
+    'कौन से कागज चाहिए', 'आवेदन कैसे करें', 'आवेदन कहाँ करें', 'कितनी राशि मिलती है',
+)
 
 
 def has_any(text: str, words: tuple[str, ...]) -> bool:
@@ -103,7 +126,7 @@ def requested_language(text: str) -> Language | None:
             f'in {name}', f'{name} में', f'{name} mein', f'{name} me', f'{name} मध्ये',
         ))
         if text in names or direct or (has_any(text, names) and has_any(text, (
-            'speak', 'respond', 'answer', 'switch', 'बोलो', 'बात', 'सांगा', 'बोला', 'bolo',
+            'speak', 'respond', 'answer', 'reply', 'switch', 'बोलो', 'बोलिए', 'बताइए', 'बात', 'सांगा', 'बोला', 'उत्तर द्या', 'bolo',
         ))) or (language == 'mr' and has_any(text, ('मराठीत', 'मराठीमध्ये'))) or (
             language == 'hi' and has_any(text, ('हिंदीत', 'हिंदीमध्ये'))
         ) or (language == 'en' and contains(text, 'इंग्रजीत')):
@@ -112,16 +135,29 @@ def requested_language(text: str) -> Language | None:
 
 
 def local_intent(text: str, named: bool) -> Intent | None:
+    if has_any(text, ('compare', 'comparison', 'difference between', 'तुलना', 'फरक', 'अंतर', 'फर्क')):
+        return Intent.COMPARE
     for intent, terms in ROUTES.items():
         if has_any(text, terms):
+            if intent == Intent.RESET and not any(
+                text in {term, f'please {term}', f'{term} please', f'{term} करा', f'{term} करो',
+                         f'{term} शुरू करो', f'{term} शुरू करें', f'{term} सुरू करा'} for term in terms
+            ):
+                continue
+            if intent == Intent.ELIGIBILITY and has_any(text, CRITERIA) and not has_any(text, PERSONAL):
+                return Intent.CRITERIA
             if intent == Intent.DISCOVERY and named:
-                return Intent.INFORMATION
+                return Intent.CRITERIA if has_any(text, CRITERIA) else Intent.INFORMATION
             return intent
     if named:
-        return Intent.INFORMATION
+        return Intent.CRITERIA if has_any(text, CRITERIA) else Intent.INFORMATION
     if text in {'hi', 'hello', 'hey', 'नमस्ते', 'नमस्कार', 'namaste', 'namaskar', 'good morning'}:
         return Intent.GREETING
     return None
+
+
+def safe_voice_question(text: str) -> bool:
+    return not SENSITIVE.search(plain_digits(text)) and normalize(text) in SAFE_VOICE_QUESTIONS
 
 
 @dataclass

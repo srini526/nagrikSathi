@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import {
-  ArrowRight, BookOpen, CircleAlert, ClipboardCheck, Compass, Globe2, Info, ListChecks, LoaderCircle,
-  MessageCircle, Plus, ShieldCheck, Square, Volume2, X,
+  ArrowRight, BookOpen, ChevronDown, CircleAlert, ClipboardCheck, Compass, Globe2, Info, ListChecks, LoaderCircle,
+  MessageCircle, Mic, Plus, ShieldCheck, Square, Volume2, X,
 } from 'lucide-react'
 import '@fontsource-variable/noto-sans'
 import '@fontsource-variable/noto-sans-devanagari'
@@ -26,27 +26,77 @@ function BrandMark() {
   return <span className="brand-mark"><MessageCircle aria-hidden="true" /><span /></span>
 }
 
-function Header({ chat, t, large, onTextSize }: {
+const languages = ['mr', 'hi', 'en'] as const
+
+function LanguageMenu({ language, locked, onChange, t }: {
+  language: Language; locked: boolean; onChange: (language: Language) => void; t: Translate
+}) {
+  const [open, setOpen] = useState(false)
+  const container = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const options = useRef<Array<HTMLButtonElement | null>>([])
+  const visible = open && !locked
+
+  useEffect(() => {
+    if (!visible) return
+    options.current[languages.indexOf(language)]?.focus()
+    function dismiss(event: PointerEvent) {
+      if (event.target instanceof Node && !container.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    return () => document.removeEventListener('pointerdown', dismiss)
+  }, [visible, language])
+
+  function close() {
+    setOpen(false)
+    trigger.current?.focus()
+  }
+
+  return <div className="language-control" ref={container}
+    onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}>
+    <button className="language-trigger" type="button" ref={trigger} disabled={locked}
+      aria-label={t('language') + ': ' + languageNames[language]}
+      aria-haspopup="menu" aria-expanded={visible} aria-controls={visible ? 'language-options' : undefined}
+      onClick={() => setOpen(!visible)}
+      onKeyDown={(event) => {
+        if (['ArrowDown', 'ArrowUp'].includes(event.key)) { event.preventDefault(); setOpen(true) }
+      }}>
+      <Globe2 aria-hidden="true" /><span lang={language}>{languageNames[language]}</span><ChevronDown aria-hidden="true" />
+    </button>
+    {visible && <div id="language-options" className="language-options" role="menu" aria-label={t('language')}>
+      {languages.map((lang, index) => <button type="button" key={lang} role="menuitemradio"
+        tabIndex={-1} aria-checked={lang === language} lang={lang} ref={(node) => { options.current[index] = node }}
+        onClick={() => { onChange(lang); close() }}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') { event.preventDefault(); close(); return }
+          const last = languages.length - 1
+          const next = { ArrowDown: (index + 1) % languages.length, ArrowUp: (index + last) % languages.length,
+            Home: 0, End: last }[event.key]
+          if (next !== undefined) { event.preventDefault(); options.current[next]?.focus() }
+        }}>{languageNames[lang]}</button>)}
+    </div>}
+  </div>
+}
+
+function Header({ chat, t, large, onTextSize, onHome, onReset }: {
   chat: ReturnType<typeof useConversation>; t: Translate; large: boolean; onTextSize: (large: boolean) => void
+  onHome: () => void; onReset: () => void
 }) {
   const settings = useRef<HTMLDialogElement>(null)
   const languageLocked = !['idle', 'confirming', 'speaking'].includes(chat.phase)
   return (
     <header className="site-header">
       <div className="header-inner">
-        <div className="brand">
-          <BrandMark />
-          <span className="brand-copy"><strong>NagrikSaathi</strong><span>{t('tagline')}</span></span>
+        <div className="brand-stack">
+          <button className="brand" type="button" aria-label={t('home')} onClick={onHome}>
+            <BrandMark />
+            <strong>NagrikSaathi</strong>
+          </button>
+          <span className="brand-tagline">{t('tagline')}</span>
         </div>
         <div className="header-actions">
-          <label className="language-control">
-            <Globe2 aria-hidden="true" /><span className="sr-only">{t('language')}</span>
-            <select value={chat.language} disabled={languageLocked}
-              onChange={(event) => chat.changeLanguage(event.currentTarget.value as Language)}>
-              {Object.entries(languageNames).map(([lang, name]) => <option key={lang} value={lang} lang={lang}>{name}</option>)}
-            </select>
-          </label>
-          <button className="outline-button new-button" type="button" onClick={chat.reset}>
+          <LanguageMenu language={chat.language} onChange={chat.changeLanguage} locked={languageLocked} t={t} />
+          <button className="outline-button new-button" type="button" onClick={onReset}>
             <Plus aria-hidden="true" /><span>{t('newChat')}</span>
           </button>
           <button className="icon-button" type="button" aria-label={t('settings')}
@@ -64,11 +114,28 @@ function Header({ chat, t, large, onTextSize }: {
           <input type="checkbox" checked={large} onChange={(event) => onTextSize(event.currentTarget.checked)} />
           {t('largerText')}
         </label>
+        <label className="consent text-size">
+          <input type="checkbox" checked={chat.autoReview} onChange={(event) => chat.setAutoReview(event.currentTarget.checked)} />
+          {t('fasterVoice')}
+        </label>
         <p>{t('privacy')}</p>
         <p>{t('preliminary')}</p>
       </dialog>
     </header>
   )
+}
+
+function AudioControls({ chat, t }: { chat: ReturnType<typeof useConversation>; t: Translate }) {
+  const { phase, turns } = chat
+  if (!turns.at(-1)?.reply.voiceId || !chat.voice?.synthesis_available) return null
+  const active = phase === 'speaking' || phase === 'synthesizing'
+  return <div className="audio-controls">
+    {active
+      ? <button type="button" className="outline-button" onClick={chat.stop}><Square aria-hidden="true" />{t('stop')}</button>
+      : <button type="button" className="outline-button" disabled={phase !== 'idle'} onClick={chat.play}>
+        <Volume2 aria-hidden="true" />{t(chat.audioReady ? 'replay' : 'play')}
+      </button>}
+  </div>
 }
 
 export function App({ apiUrl }: { apiUrl?: string }) {
@@ -79,17 +146,23 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const { language, turns, phase, sessionVersion } = chat
   const t = translator(language)
   const input = useRef<HTMLTextAreaElement>(null)
+  const main = useRef<HTMLElement>(null)
+  const resetDialog = useRef<HTMLDialogElement>(null)
   const latestTurn = useRef<HTMLElement>(null)
+  const focusEvidence = useRef(false)
   const follow = useRef(true)
   const composerRequested = useRef(false)
   const [large, setLarge] = useState(false)
   const [showText, setShowText] = useState(false)
+  const [view, setView] = useState<'welcome' | 'voice' | 'text'>('welcome')
+  const resumeView = useRef<'voice' | 'text'>('text')
   const [checklistState, setChecklistState] = useState<{ session: number; progress: ChecklistProgress }>({
     session: sessionVersion, progress: {},
   })
   const [printId, setPrintId] = useState<number>()
-  const active = turns.length > 0
-  const newestId = turns.at(-1)?.id
+  const active = view === 'text'
+  const latest = turns.at(-1)
+  const newestId = latest?.id
   const idleForInput = chat.backendReady && ['idle', 'speaking', 'synthesizing'].includes(phase)
   if (checklistState.session !== sessionVersion) {
     setChecklistState({ session: sessionVersion, progress: {} })
@@ -102,11 +175,17 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   }, [language, large])
 
   useEffect(() => {
+    const dialog = resetDialog.current
+    if (chat.resetPrompt && dialog && !dialog.open) dialog.showModal()
+    if (!chat.resetPrompt && dialog?.open) dialog.close()
+  }, [chat.resetPrompt])
+
+  useEffect(() => {
     if (showText && composerRequested.current) {
       composerRequested.current = false
       input.current?.focus()
     }
-  }, [showText, active])
+  }, [showText, view])
 
   useEffect(() => {
     function trackScroll() {
@@ -117,8 +196,15 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   }, [])
 
   useEffect(() => {
-    if (newestId && follow.current) latestTurn.current?.scrollIntoView({ block: 'nearest' })
+    if (newestId && follow.current) latestTurn.current?.scrollIntoView?.({ block: 'nearest' })
   }, [newestId])
+
+  useEffect(() => {
+    if (view !== 'text' || !focusEvidence.current) return
+    focusEvidence.current = false
+    latestTurn.current?.focus({ preventScroll: true })
+    latestTurn.current?.scrollIntoView?.({ block: 'start' })
+  }, [view])
 
   useEffect(() => {
     const clearPrint = () => setPrintId(undefined)
@@ -127,6 +213,10 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   }, [])
 
   function focusComposer() {
+    if (view === 'voice') {
+      chat.pauseForNavigation()
+      setView('text')
+    }
     if (input.current) input.current.focus()
     else {
       composerRequested.current = true
@@ -140,9 +230,38 @@ export function App({ apiUrl }: { apiUrl?: string }) {
 
   function reset() {
     chat.reset()
+    setView('welcome')
+    resumeView.current = 'text'
     setShowText(false)
     follow.current = true
     window.scrollTo(0, 0)
+  }
+
+  function home() {
+    if (view !== 'welcome') resumeView.current = view
+    chat.pauseForNavigation()
+    setView('welcome')
+    setShowText(false)
+    follow.current = true
+    window.scrollTo(0, 0)
+    main.current?.focus()
+  }
+
+  function open(next: 'voice' | 'text') {
+    if (view !== next) chat.pauseForNavigation()
+    setView(next)
+    window.scrollTo(0, 0)
+    main.current?.focus()
+  }
+
+  function record() {
+    if (view === 'welcome') setView('voice')
+    void chat.record()
+  }
+
+  function submit(message?: string) {
+    if (view === 'welcome' && idleForInput && (message ?? chat.draft).trim()) setView('text')
+    void chat.submit(message)
   }
 
   function print(id: number) {
@@ -153,10 +272,18 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   return (
     <>
       <a className="skip-link" href="#main">{t('skip')}</a>
-      <Header chat={{ ...chat, reset }} t={t} large={large} onTextSize={setLarge} />
-      <main id="main" className={active ? 'app-main has-conversation' : 'app-main'} tabIndex={-1}>
+      <Header chat={chat} t={t} large={large} onTextSize={setLarge} onHome={home} onReset={reset} />
+      <dialog ref={resetDialog} aria-labelledby="reset-heading" onClose={chat.dismissReset}>
+        <h2 id="reset-heading">{t('confirmNew')}</h2>
+        <p>{t('resetNote')}</p>
+        <div className="actions">
+          <form method="dialog"><button className="outline-button" autoFocus>{t('cancel')}</button></form>
+          <button className="primary-button" type="button" onClick={reset}>{t('newChat')}</button>
+        </div>
+      </dialog>
+      <main id="main" ref={main} className={`app-main ${active ? 'has-conversation' : ''} ${view === 'voice' ? 'voice-mode' : ''}`} tabIndex={-1}>
         <div className="sr-only" role="status" aria-atomic="true" lang={turns.at(-1)?.reply.message.language}>
-          {turns.at(-1)?.reply.message.display_text}
+          {view !== 'welcome' && latest?.reply.message.display_text}
         </div>
         {health !== 'ready' && <div className="alert service-alert">
           <p id="service-status" role="status" aria-atomic="true">
@@ -166,25 +293,47 @@ export function App({ apiUrl }: { apiUrl?: string }) {
           {health === 'unavailable' && <button className="outline-button" type="button" onClick={retry}>{t('retry')}</button>}
         </div>}
         <div className="workspace">
-          {!active && <div className="welcome">
+          {view === 'welcome' && <div className="welcome">
             <h1>{t('greeting')}</h1>
             <p>{t('introduction')}</p>
             <div className="welcome-rule" aria-hidden="true" />
             <p className="welcome-privacy"><ShieldCheck aria-hidden="true" />{t('privacyShort')}</p>
+            {(latest || phase === 'thinking') && <button className="primary-button resume-button" type="button"
+              onClick={() => open(resumeView.current)}><ArrowRight aria-hidden="true" />{t('resume')}</button>}
           </div>}
-          <VoicePanel chat={chat} t={t} onType={focusComposer} />
+          {view === 'voice' && <div className="voice-mode-header">
+            <h1>{t('voiceMode')}</h1>
+            <button className="quiet-button" type="button" onClick={home}>{t('backHome')}</button>
+          </div>}
+          <VoicePanel chat={chat} t={t} onType={focusComposer} onRecord={record} focused={view === 'voice'} />
           <div className="conversation-column">
+            {view === 'voice' && <>
+              {chat.transcript && <TranscriptReview chat={chat} t={t} />}
+              {latest && <section className="focused-reply" aria-label={t('reply')}>
+                <div className="reply-label"><BrandMark /><span>{t('reply')}</span></div>
+                <p lang={latest.reply.message.language}>{latest.reply.message.display_text}</p>
+                {latest.reply.message.status === 'degraded' &&
+                  <div className="degraded"><Info aria-hidden="true" />{t('degraded')}</div>}
+                <AudioControls chat={chat} t={t} />
+              </section>}
+              <div className="voice-mode-actions">
+                {latest?.reply.message.scheme_cards.length ? <button className="outline-button" type="button"
+                  onClick={() => { focusEvidence.current = true; open('text') }}>
+                  <BookOpen aria-hidden="true" />{t('showEvidence')}
+                </button> : null}
+                <button className="quiet-button" type="button" onClick={() => open('text')}>{t('openText')}</button>
+              </div>
+            </>}
+            {view !== 'voice' && <>
             {active && (
               <section className="conversation" aria-labelledby="conversation-title">
                 <h1 id="conversation-title">{t('history')}</h1>
                 {chat.expired && <p className="alert" role="status"><Info aria-hidden="true" />{t('expired')}</p>}
                 {turns.map((turn) => {
                   const latest = turn.id === newestId
-                  const { message, voiceId } = turn.reply
-                  const playing = phase === 'speaking'
-                  const preparing = phase === 'synthesizing'
+                  const { message } = turn.reply
                   return (
-                    <article className="turn" key={turn.id} ref={latest ? latestTurn : undefined}>
+                    <article className="turn" key={turn.id} ref={latest ? latestTurn : undefined} tabIndex={latest ? -1 : undefined}>
                       <div className="user-message">
                         <span>{t('you')}</span>
                         <p lang={turn.input ? turn.language : language}>{turn.input ?? t('privateMessage')}</p>
@@ -193,23 +342,9 @@ export function App({ apiUrl }: { apiUrl?: string }) {
                         <div className="reply-label"><BrandMark /><span>{t('reply')}</span></div>
                         <p className="reply-text" lang={message.language}>{message.display_text}</p>
                         {message.status === 'degraded' && <div className="degraded"><Info aria-hidden="true" />{t('degraded')}</div>}
-                        {latest && voiceId && chat.voice?.synthesis_available && (
-                          <div className="audio-controls">
-                            {playing || preparing
-                              ? <button type="button" className="outline-button" onClick={chat.stop}>
-                                <Square aria-hidden="true" />{t('stop')}
-                              </button>
-                              : <button type="button" className="outline-button" disabled={phase !== 'idle'} onClick={chat.play}>
-                                <Volume2 aria-hidden="true" />{t(chat.audioReady ? 'replay' : 'play')}
-                              </button>}
-                            {(playing || preparing) && <span role="status">
-                              {preparing ? <LoaderCircle className="spinner" aria-hidden="true" /> : <Volume2 aria-hidden="true" />}
-                              {t(phase)}
-                            </span>}
-                          </div>
-                        )}
+                        {latest && <AudioControls chat={chat} t={t} />}
                       </div>
-                      <SchemeInformation reply={message} t={t} language={language} apiUrl={apiUrl}
+                      <SchemeInformation reply={message} t={t} language={language} apiUrl={apiUrl} compact={!latest}
                         progress={checklistState.progress} onToggle={toggleDocument}
                         onPrint={() => print(turn.id)} printActive={printId === turn.id} />
                     </article>
@@ -218,19 +353,23 @@ export function App({ apiUrl }: { apiUrl?: string }) {
               </section>
             )}
             {chat.transcript && <TranscriptReview chat={chat} t={t} />}
-            {(showText || active) && <TextComposer chat={chat} t={t} input={input} />}
+            {(showText || active) && <TextComposer chat={chat} t={t} input={input} onSubmit={() => submit()} />}
+            {active && <button className="outline-button open-voice" type="button" onClick={() => open('voice')}>
+              <Mic aria-hidden="true" />{t('voiceMode')}
+            </button>}
             <section className="suggestions" aria-labelledby="suggestions-heading">
               <h2 id="suggestions-heading">{t('suggestions')}</h2>
               <div className="suggestion-grid">
                 {suggestions.map(({ label, message, Icon }) => (
                   <button className="suggestion" type="button" key={label} disabled={!idleForInput}
-                    onClick={() => void chat.submit(t(message))}>
+                    onClick={() => submit(t(message))}>
                     <span className="suggestion-icon"><Icon aria-hidden="true" /></span>
                     <span>{t(label)}</span><ArrowRight aria-hidden="true" className="suggestion-arrow" />
                   </button>
                 ))}
               </div>
             </section>
+            </>}
           </div>
         </div>
       </main>

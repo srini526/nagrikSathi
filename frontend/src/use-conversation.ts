@@ -11,7 +11,7 @@ type VoiceStatus = {
   audio_types: string[]
 }
 
-type Transcript = { transcript: string; language?: Language }
+type Transcript = { transcript: string; language?: Language; auto_submit_safe?: true }
 type Phase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'confirming' | 'thinking' | 'synthesizing' | 'speaking'
 type Issue = Extract<CopyKey, 'network' | 'speechError' | 'chatError' | 'privateAudio' |
   'tooLong' | 'unsupportedMic' | 'unclear' | 'audioExpired' | 'denied' | 'microphoneError' | 'playbackError'>
@@ -44,6 +44,11 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   const [transcriptionFailures, setTranscriptionFailures] = useState(0)
   const [consent, setConsent] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  const audioBar = useRef<HTMLSpanElement>(null)
+  const [autoReview, setAutoReview] = useState(false)
+  const autoReviewEnabled = useRef(false)
+  const [countdown, setCountdown] = useState<number>()
+  const [resetPrompt, setResetPrompt] = useState(false)
   const [draft, setDraft] = useState('')
   const [transcript, setTranscript] = useState<Transcript>()
   const [turns, setTurns] = useState<Turn[]>([])
@@ -58,6 +63,8 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   const conversationId = useRef<string>(null)
   const recording = useRef<Awaited<ReturnType<typeof startRecording>>>(null)
   const turnId = useRef(0)
+  const navigation = useRef(0)
+  const autoSend = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
   const [player] = useState(() => new ReplyAudio())
   const [guidePlayer] = useState(() => new ReplyAudio())
   const reply = turns.at(-1)?.reply
@@ -114,6 +121,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     operation.current?.abort()
     operation.current = null
     synthesisOperation.current = null
+    window.clearInterval(autoSend.current)
     player.clear()
     guidePlayer.clear()
   }, [apiUrl, player, guidePlayer])
@@ -146,6 +154,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
 
   function changeLanguage(next: Language) {
     stopGuide()
+    stopAutoSend()
     setLanguage(next)
   }
 
@@ -176,6 +185,19 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       setTranscript(result)
       setTranscriptionFailures(0)
       finish(controller, 'confirming')
+      if (autoReviewEnabled.current && result.auto_submit_safe && reply?.message.active_scheme_id) {
+        let remaining = 5
+        setCountdown(remaining)
+        autoSend.current = window.setInterval(() => {
+          if (--remaining === 0) {
+            stopAutoSend()
+            // This callback has the recording render's closure. Submit through the current review state.
+            void submitCurrent.current()
+          } else {
+            setCountdown(remaining)
+          }
+        }, 1000)
+      }
     } catch (cause) {
       if (operation.current !== controller) return
       setTranscriptionFailures((count) => Math.min(count + 1, 2))
@@ -185,6 +207,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }
 
   function discardTranscript() {
+    stopAutoSend()
     if (operation.current) return
     setTranscript(undefined)
     setError(undefined)
@@ -224,6 +247,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         maxBytes: voice.max_audio_bytes,
         signal: controller.signal,
         onElapsed: setElapsed,
+        onLevel: (level) => audioBar.current?.style.setProperty('transform', `scaleX(${level})`),
         onComplete: (audio) => void transcribe(audio, controller),
         onError: (issue) => {
           if (operation.current !== controller) return
@@ -292,11 +316,13 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     const message = (suggestion ?? (fromVoice ? transcript?.transcript : draft))?.trim()
     if ((!fromVoice && !['idle', 'speaking', 'synthesizing'].includes(phase)) || !message || message.length > 1200) return
     if (!backendReady) return
+    stopAutoSend()
     if (phase === 'speaking' || phase === 'synthesizing') stop()
     stopGuide()
     const controller = begin('thinking')
     if (!controller) return
     const signal = controller.signal
+    const startedIn = navigation.current
     player.stop()
 
     async function send() {
@@ -315,7 +341,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       }), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ conversation_id: conversationId.current, message, language }),
+        body: JSON.stringify({ conversation_id: conversationId.current, message, language, confirm_reset: false }),
       })
     }
 
@@ -337,18 +363,25 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       if (operation.current !== controller) return
       const turn = { id: ++turnId.current, input: result.message.status === 'rejected' ? null : message, language, reply: result }
       const resetRequested = result.message.intent === 'reset_conversation'
+      const confirmReset = result.message.intent === 'confirm_reset_conversation'
       player.clear()
       setAudioReady(false)
       setTurns((previous) => resetRequested ? [turn] : [...previous.slice(-23), turn])
       setTranscript(undefined)
-      if (resetRequested) {
+      if (result.message.language !== language && result.message.status !== 'rejected') {
+        setLanguage(result.message.language)
+      }
+      if (confirmReset && navigation.current === startedIn) setResetPrompt(true)
+      if (resetRequested || result.message.applicant_changed) {
         setSessionVersion((version) => version + 1)
+      }
+      if (resetRequested) {
         setExpired(false)
         setDraft('')
       } else if (!suggestion && !fromVoice) {
         setDraft((current) => current.trim() === message ? '' : current)
       }
-      if (fromVoice && voice?.synthesis_available && result.voiceId) {
+      if (fromVoice && voice?.synthesis_available && result.voiceId && navigation.current === startedIn) {
         await synthesize(result, controller)
       } else {
         finish(controller)
@@ -356,7 +389,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     } catch (cause) {
       if (signal.aborted) return
       setError(issueFor(cause, 'chat'))
-      finish(controller, fromVoice ? 'confirming' : 'idle')
+      finish(controller, fromVoice && navigation.current === startedIn ? 'confirming' : 'idle')
     }
   }
 
@@ -380,6 +413,29 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     finish(controller)
   }
 
+  function stopAutoSend() {
+    window.clearInterval(autoSend.current)
+    autoSend.current = undefined
+    setCountdown(undefined)
+  }
+
+  function pauseForNavigation() {
+    navigation.current += 1
+    stopAutoSend()
+    stopGuide()
+    player.stop()
+    setTranscript(undefined)
+    setResetPrompt(false)
+    setError(undefined)
+    // A submitted chat turn can finish in the background and is available when the citizen resumes.
+    if (phase === 'thinking') return
+    operation.current?.abort()
+    operation.current = null
+    synthesisOperation.current = null
+    recording.current = null
+    setPhase('idle')
+  }
+
   function reset() {
     const id = conversationId.current
     conversationId.current = null
@@ -387,6 +443,8 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     operation.current = null
     synthesisOperation.current = null
     recording.current = null
+    stopAutoSend()
+    setResetPrompt(false)
     player.clear()
     stopGuide()
     setPhase('idle')
@@ -404,12 +462,22 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }
 
   function editTranscript(value: string) {
+    stopAutoSend()
     setTranscript((previous) => previous && { ...previous, transcript: value })
   }
 
+  const submitCurrent = useRef(submit)
+  useEffect(() => { submitCurrent.current = submit })
+
   return {
-    phase, backendReady, voice, consent, setConsent, elapsed, draft, setDraft, transcript, editTranscript, turns, audioReady,
+    phase, backendReady, voice, consent, setConsent, elapsed, audioBar, draft, setDraft, transcript, editTranscript, turns, audioReady,
     language, changeLanguage, error, expired, sessionVersion, record, submit, play, stop, reset,
+    autoReview, setAutoReview: (enabled: boolean) => {
+      autoReviewEnabled.current = enabled
+      setAutoReview(enabled)
+      if (!enabled) stopAutoSend()
+    },
+    countdown, stopAutoSend, pauseForNavigation, resetPrompt, dismissReset: () => setResetPrompt(false),
     guidePlaying, toggleGuide, discardTranscript, cancelRecording, recordingSupported: canRecord(),
     transcriptionFailures, retryVoiceStatus, canRetryVoice: Boolean(backendReady && voice === null && canRecord()),
   }

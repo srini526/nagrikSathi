@@ -2,20 +2,23 @@ from enum import StrEnum
 from typing import Annotated, Literal, TypedDict
 
 from langchain_core.documents import Document
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 
 from schemes.models import Applicant, Assessment, Benefit, Checklist, Evidence, InputField, Limitation, Source
 
 Language = Literal['en', 'hi', 'mr']
 DetectedLanguage = Literal['en', 'hi', 'mr', 'mixed']
 ConversationID = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{32}$')]
+SchemeID = Literal['shravan_bal', 'ignoaps', 'sanjay_gandhi']
 
 
 class Intent(StrEnum):
     GREETING = 'greeting'
     DISCOVERY = 'scheme_discovery'
     INFORMATION = 'scheme_information'
+    CRITERIA = 'eligibility_criteria'
     ELIGIBILITY = 'eligibility_assessment'
+    COMPARE = 'scheme_comparison'
     DOCUMENTS = 'required_documents'
     APPLICATION = 'application_procedure'
     BENEFITS = 'benefit_information'
@@ -24,6 +27,7 @@ class Intent(StrEnum):
     FOLLOW_UP = 'follow_up'
     REPEAT = 'repeat_previous_response'
     RESET = 'reset_conversation'
+    CONFIRM_RESET = 'confirm_reset_conversation'
     UNSUPPORTED = 'unsupported_request'
 
 
@@ -35,6 +39,7 @@ class ChatRequest(Contract):
     conversation_id: ConversationID
     message: Annotated[str, Field(min_length=1, max_length=1200)]
     language: Language | None = None
+    confirm_reset: bool | None = None
 
 
 class ConversationCreated(Contract):
@@ -58,8 +63,11 @@ class ChatResponse(Contract):
     display_text: str = Field(min_length=1)
     speech_text: str = Field(min_length=1, pattern=r'^[^\[\]`*_#<>\r\n]+$')
     scheme_ids: tuple[str, ...] = ()
+    active_scheme_id: SchemeID | None = None
+    applicant_changed: bool = False
     scheme_cards: tuple[SchemeCard, ...] = ()
     eligibility: Assessment | None = None
+    candidate_assessments: tuple[Assessment, ...] = ()
     checklist: Checklist | None = None
     benefits: tuple[Benefit, ...] = ()
     application_steps: tuple[Evidence, ...] = ()
@@ -76,7 +84,8 @@ class ChatResponse(Contract):
             raise ValueError('Scheme IDs must match scheme cards')
         if self.needs_clarification != (self.suggested_next_question is not None):
             raise ValueError('Clarification must include a question')
-        if any(result and result.scheme_id not in self.scheme_ids for result in (self.eligibility, self.checklist)):
+        if any(result and result.scheme_id not in self.scheme_ids
+               for result in (self.eligibility, self.checklist, *self.candidate_assessments)):
             raise ValueError('Assessments and checklists must reference a displayed scheme')
         return self
 
@@ -84,10 +93,21 @@ class ChatResponse(Contract):
 class Classification(Contract):
     intent: Intent
     detected_language: DetectedLanguage | None = None
+    scheme_id: SchemeID | None = None
+    continuity: Literal['continue', 'switch', 'new', 'unclear'] = 'unclear'
+    eligibility_goal: Literal['criteria', 'personal'] | None = None
+    fact_candidates: dict[InputField, JsonValue] = Field(default_factory=dict, max_length=9)
+    ambiguity: InputField | Literal['scheme', 'applicant', 'income_period'] | None = None
+    reply_language: Language | None = None
 
 
-class Wording(Contract):
-    option: Literal['direct', 'with_context']
+class Composition(Contract):
+    facts: tuple[Literal['answer', 'route', 'exception', 'next_step'], ...] = Field(min_length=1, max_length=4)
+
+
+class Exchange(TypedDict):
+    user: str
+    assistant: str
 
 
 class Context(TypedDict):
@@ -101,13 +121,21 @@ class Context(TypedDict):
     last_intent: Intent | None
     previous_response: ChatResponse | None
     previous_disability_topic: bool
-    history: tuple[Intent, ...]
+    previous_criteria_overview: bool
+    history: tuple[Exchange, ...]
+    candidates: tuple[str, ...]
+    ambiguities: tuple[str, ...]
+    last_assessment: Assessment | None
+    last_checklist: Checklist | None
+    last_question: str | None
+    repeated_question: int
 
 
 class Turn(TypedDict, total=False):
     conversation_id: ConversationID
     message: str
     requested_language: Language | None
+    confirm_reset: bool | None
     context: Context
     language: Language
     detected_language: DetectedLanguage
@@ -118,12 +146,16 @@ class Turn(TypedDict, total=False):
     missing_information: tuple[InputField, ...]
     documents: tuple[Document, ...]
     assessment: Assessment | None
+    candidate_assessments: tuple[Assessment, ...]
     checklist: Checklist | None
     sources: tuple[Source, ...]
     response: ChatResponse
     error: Literal['sensitive_input', 'provider_unavailable', 'retrieval_fallback', 'invalid_provider_output'] | None
     clarify: str | None
-    classification_called: bool
+    semantic_called: bool
     facts_changed: bool
+    applicant_changed: bool
     named_schemes: tuple[str, ...]
+    uncertain_schemes: tuple[str, ...]
+    details_requested: bool
     replay: bool

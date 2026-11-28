@@ -9,6 +9,7 @@ from .models import Language
 COPY = {
     'greeting': ('Hello. I can help you find Maharashtra pension schemes and check which documents you may need.', 'नमस्ते। मैं महाराष्ट्र की पेंशन योजनाएँ और ज़रूरी कागज़ात समझने में मदद कर सकता हूँ।', 'नमस्कार. महाराष्ट्रातील पेन्शन योजना आणि लागणारी कागदपत्रे समजून घेण्यासाठी मी मदत करू शकतो.'),
     'reset': ('I cleared the applicant details and the previous conversation.', 'आवेदक की जानकारी और पिछली बातचीत हटा दी गई है।', 'अर्जदाराची माहिती आणि मागील संभाषण हटवले आहे.'),
+    'confirm_reset': ('Start a new conversation and clear these details? Confirm or cancel on the screen.', 'क्या नई बातचीत शुरू करके ये जानकारी हटाएँ? स्क्रीन पर पुष्टि करें या रद्द करें।', 'ही माहिती हटवून नवीन संवाद सुरू करायचा का? स्क्रीनवर खात्री करा किंवा रद्द करा.'),
     'no_previous': ('There is no previous answer to repeat.', 'दोहराने के लिए कोई पिछला जवाब नहीं है।', 'पुन्हा सांगण्यासाठी मागील उत्तर उपलब्ध नाही.'),
     'language': ('I’ll answer in English. How can I help with a pension scheme?', 'मैं हिंदी में जवाब दूँगा। पेंशन योजना के बारे में आप क्या जानना चाहते हैं?', 'मी मराठीत उत्तर देईन. पेन्शन योजनेबद्दल तुम्हाला काय जाणून घ्यायचे आहे?'),
     'unsupported': ('I can help with Maharashtra pensions, preliminary eligibility, documents and application guidance.', 'मैं महाराष्ट्र की पेंशन योजनाओं, शुरुआती पात्रता, कागज़ात और आवेदन के बारे में मदद कर सकता हूँ।', 'मी महाराष्ट्रातील पेन्शन योजना, प्राथमिक पात्रता, कागदपत्रे आणि अर्ज याबद्दल मदत करू शकतो.'),
@@ -16,7 +17,14 @@ COPY = {
     'discovery': ('I can help you explore {names} in Maharashtra.', 'महाराष्ट्र में {names} की जानकारी उपलब्ध है।', 'महाराष्ट्रात {names} यांची माहिती उपलब्ध आहे.'),
     'continue_discovery': ('One more detail will help narrow the options.', 'एक और जानकारी से योजना चुनने में मदद मिलेगी।', 'आणखी एका माहितीवरून योग्य पर्याय शोधता येईल.'),
     'choose_scheme': ('Which pension scheme would you like to check?', 'आप किस पेंशन योजना की जानकारी चाहते हैं?', 'तुम्हाला कोणती पेन्शन योजना तपासायची आहे?'),
+    'scheme_candidates': ('I heard a name that may refer to {names}.', 'आपने शायद {names} का नाम लिया।', 'तुम्ही बहुधा {names} असे नाव घेतले.'),
+    'confirm_scheme': ('Is that the scheme you mean?', 'क्या आपका मतलब इसी योजना से है?', 'तुम्हाला हीच योजना म्हणायची आहे का?'),
+    'no_match': ('The details so far do not match a preliminary route in the schemes I can check. You can ask the Tehsildar’s office to review the case.', 'अब तक की जानकारी से जाँची गई योजनाओं की शुरुआती शर्तें पूरी नहीं होतीं। तहसीलदार कार्यालय में पुष्टि करें।', 'आतापर्यंतच्या माहितीवरून तपासलेल्या योजनांच्या प्राथमिक अटी पूर्ण होत नाहीत. तहसीलदार कार्यालयात खात्री करा.'),
+    'clarification_retry': ('A short answer is enough. You can also ask about documents or how to apply.', 'छोटा जवाब भी चलेगा। आप कागज़ात या आवेदन के बारे में भी पूछ सकते हैं।', 'थोडक्यात उत्तर दिले तरी चालेल. कागदपत्रे किंवा अर्जाबद्दलही विचारू शकता.'),
+    'assessment_next': ('You can ask which documents to prepare or where to apply.', 'आप पूछ सकते हैं कि कौन से कागज़ तैयार करें या आवेदन कहाँ दें।', 'कोणती कागदपत्रे तयार करावी किंवा अर्ज कुठे द्यावा हे तुम्ही विचारू शकता.'),
     'information': ('I found the verified scheme record for {name}. I can explain eligibility, payments, documents or where to apply.', 'मुझे {name} की आधिकारिक जानकारी मिली। मैं पात्रता, राशि, कागज़ात या आवेदन की जगह बता सकता हूँ।', '{name} या योजनेची पडताळलेली माहिती उपलब्ध आहे. मी पात्रता, रक्कम, कागदपत्रे किंवा अर्ज कुठे करायचा ते सांगू शकतो.'),
+    'overview_after_criteria': ('We covered the eligibility rules. Here is what the scheme pays and where to apply.', 'हमने पात्रता की शर्तें देखीं। अब जानिए कितनी राशि मिलती है और आवेदन कहाँ दें।', 'आपण पात्रतेच्या अटी पाहिल्या. आता किती रक्कम मिळते आणि अर्ज कुठे द्यायचा ते पाहू.'),
+    'application_short': ('Ask the Talathi office or the Tehsildar’s Special Assistance branch for the prescribed form. Get a receipt when you submit it.', 'निर्धारित फ़ॉर्म के लिए तलाठी कार्यालय या तहसीलदार की विशेष सहायता शाखा में पूछें। आवेदन जमा करने पर रसीद लें।', 'विहित अर्ज तलाठी कार्यालयात किंवा तहसीलदारांच्या विशेष सहाय्य शाखेत मागा. अर्ज दिल्यावर पावती घ्या.'),
     'application': ('For {name}, ask the Talathi office or the Tehsildar’s Special Assistance branch for the prescribed form. Ask for a receipt when you submit it.', '{name} के लिए निर्धारित फ़ॉर्म तलाठी कार्यालय या तहसीलदार की विशेष सहायता शाखा से माँगें। फ़ॉर्म जमा करने पर रसीद लें।', '{name} या योजनेचा विहित अर्ज तलाठी कार्यालयात किंवा तहसीलदारांच्या विशेष सहाय्य शाखेत मागा. अर्ज दिल्यावर पावती घ्या.'),
     'documents': ('For {name}, start with {items}. The receiving office can confirm which other documents apply.', '{name} के लिए {items} तैयार रखें। बाकी ज़रूरी कागज़ात की पुष्टि संबंधित कार्यालय से करें।', '{name} या योजनेसाठी {items} तयार ठेवा. आणखी कोणती कागदपत्रे लागतील ते संबंधित कार्यालयात तपासा.'),
     'document_list': ('I’ve prepared the document checklist for {name}. Confirm the list with the receiving office.', 'मैंने {name} के लिए कागज़ात की सूची तैयार की है। संबंधित कार्यालय से सूची की पुष्टि करें।', '{name} या योजनेसाठी कागदपत्रांची यादी तयार केली आहे. संबंधित कार्यालयात ही यादी तपासून घ्या.'),
@@ -36,12 +44,47 @@ COPY = {
     'income_amount': ('What is the total household income in rupees for a full year or for one month?', 'परिवार की कुल आय रुपये में कितनी है, पूरे साल की या एक महीने की?', 'कुटुंबाचे पूर्ण वर्षाचे किंवा एका महिन्याचे एकूण उत्पन्न रुपयांत किती आहे?'),
     'state': (QUESTIONS['state'], 'आवेदक अभी किस राज्य में रहते हैं?', 'अर्जदार सध्या कोणत्या राज्यात राहतात?'),
     'age': ('What is the applicant’s age in completed years?', 'आवेदक की उम्र पूरे साल में कितनी है?', 'अर्जदाराचे पूर्ण वय किती वर्षे आहे?'),
-    'is_bpl': (QUESTIONS['is_bpl'], 'क्या आवेदक का परिवार सरकारी बीपीएल सूची में है?', 'अर्जदाराचे कुटुंब अधिकृत बीपीएल यादीत आहे का?'),
+    'is_bpl': ('Is the applicant’s household on the official BPL list, the list of households below the poverty line?', 'क्या आवेदक का परिवार सरकारी बीपीएल, यानी गरीबी रेखा से नीचे वाले परिवारों की सूची में है?', 'अर्जदाराचे कुटुंब बीपीएल म्हणजे दारिद्र्यरेषेखालील कुटुंबांच्या अधिकृत यादीत आहे का?'),
     'annual_income_inr': (QUESTIONS['annual_income_inr'], 'परिवार की सालाना आय रुपये में कितनी है?', 'कुटुंबाचे वार्षिक उत्पन्न रुपयांत किती आहे?'),
     'beneficiary_category': (QUESTIONS['beneficiary_category'], 'आवेदक किस लाभार्थी श्रेणी में आते हैं, जैसे दिव्यांग या निराधार विधवा?', 'अर्जदार कोणत्या लाभार्थी गटात येतात, उदाहरणार्थ दिव्यांग किंवा निराधार विधवा?'),
     'maharashtra_residency_years': (QUESTIONS['maharashtra_residency_years'], 'आवेदक महाराष्ट्र में कितने पूरे साल से रह रहे हैं?', 'अर्जदार महाराष्ट्रात किती पूर्ण वर्षे राहिले आहेत?'),
     'disability_percent': (QUESTIONS['disability_percent'], 'दिव्यांगता प्रमाणपत्र पर कितने प्रतिशत लिखा है?', 'दिव्यांगत्व प्रमाणपत्रावर किती टक्के नमूद आहेत?'),
     'has_other_monthly_government_benefit': (QUESTIONS['has_other_monthly_government_benefit'], 'क्या आवेदक को किसी और सरकारी योजना से हर महीने आर्थिक सहायता मिलती है?', 'अर्जदाराला दुसऱ्या सरकारी योजनेतून दरमहा आर्थिक मदत मिळते का?'),
+}
+CRITERIA_COPY = {
+    'shravan_bal': {
+        'answer': ('For {name}, applicants must be 65 or older and normally have lived in Maharashtra for at least 15 years.',
+                   '{name} के लिए उम्र कम से कम 65 साल होनी चाहिए और आम तौर पर महाराष्ट्र में कम से कम 15 साल का निवास चाहिए।',
+                   '{name} या योजनेसाठी वय किमान 65 वर्षे आणि महाराष्ट्रातील रहिवास साधारणपणे किमान 15 वर्षे असावा.'),
+        'route': ('The household must be on the BPL list, the list of households below the poverty line, or meet the annual household income limit. State guidance says under 21,000 rupees. At exactly 21,000 rupees, ask the Tehsildar because official sources differ.',
+                  'परिवार सरकारी बीपीएल सूची, यानी गरीबी रेखा से नीचे वाले परिवारों की सूची में हो, या सालाना आय की शर्त पूरी करे। राज्य की जानकारी में आय 21,000 रुपये से कम है। ठीक 21,000 रुपये पर तहसीलदार से पूछें, क्योंकि सरकारी स्रोतों में अंतर है।',
+                  'कुटुंब दारिद्र्यरेषेखालील कुटुंबांच्या बीपीएल यादीत असावे किंवा वार्षिक उत्पन्नाची अट पूर्ण करावी. राज्याच्या माहितीनुसार उत्पन्न 21,000 रुपयांपेक्षा कमी असावे. बरोबर 21,000 रुपये असल्यास अधिकृत स्रोत वेगवेगळे असल्याने तहसीलदारांकडे खात्री करा.'),
+        'exception': ('For eligible disability categories, the published limit is up to 50,000 rupees. Ask the office about widow residency exceptions and separate monthly government assistance.',
+                      'पात्र दिव्यांग श्रेणियों के लिए प्रकाशित सीमा 50,000 रुपये तक है। विधवाओं की निवास छूट और दूसरी मासिक सरकारी सहायता के बारे में कार्यालय से पूछें।',
+                      'पात्र दिव्यांग गटांसाठी प्रकाशित मर्यादा 50,000 रुपयांपर्यंत आहे. विधवांसाठी रहिवासातील सूट आणि इतर मासिक सरकारी मदतीबद्दल कार्यालयात विचारा.'),
+    },
+    'ignoaps': {
+        'answer': ('For {name}, the household must be on the official BPL list, the list of households below the poverty line.',
+                   '{name} के लिए परिवार सरकारी बीपीएल यानी गरीबी रेखा से नीचे वाले परिवारों की सूची में होना चाहिए।',
+                   '{name} या योजनेसाठी कुटुंब दारिद्र्यरेषेखालील कुटुंबांच्या अधिकृत बीपीएल यादीत असावे.'),
+        'route': ('National guidance starts at age 60 and Maharashtra’s published guidance starts at 65. If the applicant is 60 to 64, check with the Tehsildar.',
+                  'केंद्र के नियम 60 साल से और महाराष्ट्र की प्रकाशित जानकारी 65 साल से शुरू होती है। उम्र 60 से 64 के बीच हो तो तहसीलदार से पुष्टि करें।',
+                  'केंद्राच्या मार्गदर्शनानुसार वय 60 पासून, तर महाराष्ट्राच्या प्रकाशित मार्गदर्शनानुसार 65 पासून पात्रता सुरू होते. वय 60 ते 64 असेल तर तहसीलदारांकडे तपासा.'),
+        'exception': ('Separate monthly government assistance can affect eligibility. District guidance on residence can differ, so check with the local office.',
+                      'दूसरी मासिक सरकारी सहायता से पात्रता पर असर पड़ सकता है। निवास संबंधी जिला निर्देश अलग हो सकते हैं। स्थानीय कार्यालय से पूछें।',
+                      'इतर मासिक सरकारी मदतीचा पात्रतेवर परिणाम होऊ शकतो. रहिवासाचे जिल्हानिहाय नियम वेगळे असू शकतात. स्थानिक कार्यालयात विचारा.'),
+    },
+    'sanjay_gandhi': {
+        'answer': ('{name} is for people under 65 in specified groups, such as eligible destitute widows and people with disabilities. Eligible children may apply through a guardian.',
+                   '{name} तय श्रेणियों में 65 साल से कम उम्र के लोगों के लिए है, जैसे पात्र निराश्रित विधवाएँ और दिव्यांग व्यक्ति। पात्र बच्चे अभिभावक के ज़रिए आवेदन कर सकते हैं।',
+                   '{name} ही योजना पात्र निराधार विधवा आणि दिव्यांग व्यक्तींसारख्या ठरावीक गटांतील 65 वर्षांखालील व्यक्तींसाठी आहे. पात्र मुलांचा अर्ज पालक किंवा संरक्षक करू शकतात.'),
+        'route': ('The household needs official BPL listing, the list of households below the poverty line, or annual household income up to 21,000 rupees. Normally 15 years of Maharashtra residence is required.',
+                  'परिवार सरकारी बीपीएल, यानी गरीबी रेखा से नीचे वाले परिवारों की सूची में हो या सालाना आय 21,000 रुपये तक हो। आम तौर पर महाराष्ट्र में 15 साल का निवास चाहिए।',
+                  'कुटुंब दारिद्र्यरेषेखालील कुटुंबांच्या बीपीएल यादीत असावे किंवा वार्षिक उत्पन्न 21,000 रुपयांपर्यंत असावे. साधारणपणे महाराष्ट्रात 15 वर्षांचा रहिवास आवश्यक आहे.'),
+        'exception': ('Specified disability categories require at least 40 percent certified disability and allow annual household income up to 50,000 rupees. Ask the office about residency exceptions and other monthly assistance.',
+                      'निर्दिष्ट दिव्यांग श्रेणियों के लिए कम से कम 40 प्रतिशत प्रमाणित दिव्यांगता और सालाना आय 50,000 रुपये तक हो सकती है। निवास छूट और दूसरी मासिक सहायता के बारे में कार्यालय से पूछें।',
+                      'ठरावीक दिव्यांग गटांसाठी किमान 40 टक्के प्रमाणित दिव्यांगत्व आवश्यक आहे आणि वार्षिक उत्पन्न 50,000 रुपयांपर्यंत चालते. रहिवासातील सूट आणि इतर मासिक मदतीबद्दल कार्यालयात विचारा.'),
+    },
 }
 DOCUMENT_NAMES = {
     'Prescribed application form': ('the application form', 'आवेदन फ़ॉर्म', 'अर्जाचा नमुना'),
@@ -50,12 +93,29 @@ DOCUMENT_NAMES = {
     'Certified BPL-list extract': ('the certified BPL list extract', 'बीपीएल सूची की प्रमाणित प्रति', 'बीपीएल यादीचा प्रमाणित उतारा'),
     'Household income certificate': ('the household income certificate', 'परिवार का आय प्रमाणपत्र', 'कुटुंबाचा उत्पन्न दाखला'),
     'Unique Disability ID (UDID) card': ('the disability ID card', 'दिव्यांग पहचान पत्र', 'दिव्यांग ओळखपत्र'),
+    'Aadhaar card copy for the official form': ('an Aadhaar copy for the official form', 'सरकारी फ़ॉर्म के लिए आधार की प्रति', 'सरकारी अर्जासाठी आधारची प्रत'),
+    'Self-declaration and ration card': ('a self-declaration and ration card', 'स्व-घोषणा और राशन कार्ड', 'स्वयंघोषणापत्र आणि शिधापत्रिका'),
+    'Spouse’s death-register extract': ('the spouse’s death-register extract', 'जीवनसाथी के मृत्यु पंजीकरण का प्रमाण', 'जोडीदाराच्या मृत्यू नोंदीचा उतारा'),
+    'Certificate for the transgender beneficiary route': ('the certificate for the transgender category', 'ट्रांसजेंडर श्रेणी का प्रमाणपत्र', 'तृतीयपंथी गटाचे प्रमाणपत्र'),
+    'Court filing and separation evidence': ('court filing and proof of separation', 'अदालत में दायर आवेदन और अलग रहने का प्रमाण', 'न्यायालयात दाखल अर्ज आणि विभक्त राहण्याचा पुरावा'),
+    'Divorce and alimony evidence': ('proof of divorce and alimony', 'तलाक़ और गुज़ारा भत्ते का प्रमाण', 'घटस्फोट आणि पोटगीचा पुरावा'),
+    'Evidence for the abuse-survivor route': ('proof for the abuse-survivor category', 'हिंसा से प्रभावित व्यक्ति की श्रेणी का प्रमाण', 'अत्याचारपीडित गटाचा पुरावा'),
+    'Illness or incapacity certificate': ('an illness or incapacity certificate', 'बीमारी या अक्षमता का प्रमाणपत्र', 'आजार किंवा असमर्थतेचे प्रमाणपत्र'),
+    'Local separation certificate': ('a local certificate of separation', 'अलग रहने का स्थानीय प्रमाणपत्र', 'विभक्त राहण्याचे स्थानिक प्रमाणपत्र'),
+    'Orphan status evidence': ('proof of orphan status', 'अनाथ होने का प्रमाण', 'अनाथ असल्याचा पुरावा'),
+    'Undertaking for the unmarried-woman route': ('the undertaking for the unmarried-woman category', 'अविवाहित महिला श्रेणी के लिए वचनपत्र', 'अविवाहित महिला गटासाठी हमीपत्र'),
+    'Women and Child Development certification': ('certification from Women and Child Development', 'महिला और बाल विकास विभाग का प्रमाणपत्र', 'महिला आणि बाल विकास विभागाचे प्रमाणपत्र'),
 }
 LANGUAGE_INDEX = {'en': 0, 'hi': 1, 'mr': 2}
 
 
 def say(language: Language, key: str, **values: str | int) -> str:
     return COPY[key][LANGUAGE_INDEX[language]].format(**values)
+
+
+def criteria_parts(language: Language, scheme_id: str, name: str) -> dict[str, str]:
+    return {key: text[LANGUAGE_INDEX[language]].format(name=name)
+            for key, text in CRITERIA_COPY[scheme_id].items()}
 
 
 def document_summary(language: Language, name: str, checklist: Checklist, is_bpl: bool | None) -> str:
@@ -68,7 +128,7 @@ def document_summary(language: Language, name: str, checklist: Checklist, is_bpl
                 tailored.append(label)
             elif not doc.route:
                 labels.append(label)
-    items = [*labels[:2], *tailored[:1]] if tailored else labels[:3]
+    items = [*labels, *tailored]
     return say(language, 'documents', name=name, items=', '.join(items)) if items else say(language, 'document_list', name=name)
 
 

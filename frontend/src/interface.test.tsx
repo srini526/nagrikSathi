@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatReply } from './contracts'
 import { assessmentLabel, translator } from './language'
 import { ReplyAudio } from './media'
+import * as media from './media'
 import { SchemeInformation } from './scheme-information'
 import { useConversation } from './use-conversation'
 import { TranscriptReview, VoicePanel } from './voice-panel'
@@ -191,6 +192,41 @@ describe('conversation controls', () => {
       expect(pause.mock.invocationCallOrder.at(-1)!).toBeLessThan(getUserMedia.mock.invocationCallOrder[0])
     } finally {
       Reflect.deleteProperty(navigator, 'mediaDevices')
+    }
+  })
+
+  it('keeps voice review manual by default and only auto-sends opted-in, safe questions', async () => {
+    const { fetch, current } = await setup()
+    const record = vi.spyOn(media, 'startRecording').mockResolvedValue({ stop: vi.fn() })
+    vi.useFakeTimers()
+    try {
+      fetch.mockResolvedValueOnce(Response.json({ conversation_id: 'test-session' }))
+      fetch.mockResolvedValueOnce(Response.json({ ...example, active_scheme_id: 'ignoaps', language: current().language }))
+      await act(async () => current().submit('IGNOAPS eligibility'))
+      act(() => current().setConsent(true))
+      const review = async (safe: boolean) => {
+        await act(async () => current().record())
+        fetch.mockResolvedValueOnce(Response.json({ transcript: 'What documents do I need?', auto_submit_safe: safe }))
+        await act(async () => record.mock.lastCall![0].onComplete(new Blob(['fixture'], { type: 'audio/webm' })))
+      }
+      await review(true)
+      expect(current().countdown).toBeUndefined()
+      act(() => { current().discardTranscript(); current().setAutoReview(true) })
+      await review(false)
+      expect(current().countdown).toBeUndefined()
+      act(() => current().discardTranscript())
+      await review(true)
+      expect(current().countdown).toBe(5)
+      act(() => current().stopAutoSend())
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/chat'))).toHaveLength(1)
+      act(() => current().discardTranscript())
+      await review(true)
+      await act(() => vi.advanceTimersByTimeAsync(5000))
+      expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/chat'))).toHaveLength(2)
+      expect(current().transcript).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
     }
   })
 })

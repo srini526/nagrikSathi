@@ -110,7 +110,8 @@ function Scheme({ card, reply, t, language, apiUrl }: {
 }) {
   const [details, setDetails] = useState<SchemeDetails | 'loading' | 'failed'>()
   const multiple = reply.scheme_cards.length > 1
-  const assessment = reply.eligibility?.scheme_id === card.id ? reply.eligibility : null
+  const assessment = reply.eligibility?.scheme_id === card.id ? reply.eligibility
+    : reply.candidate_assessments?.find((result) => result.scheme_id === card.id)
   const count = new Intl.DateTimeFormat(locales[language], { dateStyle: 'medium', timeZone: 'UTC' })
   const fetched = details && typeof details !== 'string' ? details : undefined
 
@@ -133,13 +134,16 @@ function Scheme({ card, reply, t, language, apiUrl }: {
   return (
     <article className="scheme-card">
       <h3 lang={reply.language}>{card.name}</h3>
-      <p lang="en">{card.description}</p>
-      {assessment && <Eligibility assessment={assessment} language={language} t={t} />}
+      {assessment && !multiple && <Eligibility assessment={assessment} language={language} t={t} />}
+      {assessment && multiple && assessment.status !== 'insufficient_information' &&
+        <p className="muted">{assessmentLabel(assessment.status, language)}</p>}
       {benefits.length > 0 && !multiple && reply.benefits.length > 0 && <Benefits benefits={benefits} language={language} t={t} />}
       {steps.length > 0 && !multiple && reply.application_steps.length > 0 && <Steps steps={steps} t={t} />}
       <details className="evidence-details" onToggle={(event) => { if (event.currentTarget.open && !details) void loadDetails() }}>
         <summary>{t('details')}<ChevronDown aria-hidden="true" /></summary>
         <div className="details-content">
+          <p lang="en">{card.description}</p>
+          {assessment && multiple && <Eligibility assessment={assessment} language={language} t={t} />}
           <h4>{t('criteria')}</h4>
           <EvidenceList items={card.eligibility_criteria} />
           {(multiple || !reply.benefits.length) && <Benefits benefits={benefits} language={language} t={t} />}
@@ -153,11 +157,11 @@ function Scheme({ card, reply, t, language, apiUrl }: {
           {details === 'failed' && <p role="status">{t('detailsError')}{' '}
             <button className="quiet-button" type="button" onClick={() => void loadDetails()}>{t('retry')}</button>
           </p>}
+          <p className="verification"><CalendarCheck aria-hidden="true" />{t('verification')} <time dateTime={card.verified_on}>
+            {count.format(new Date(card.verified_on))}
+          </time></p>
         </div>
       </details>
-      <p className="verification"><CalendarCheck aria-hidden="true" />{t('verification')} <time dateTime={card.verified_on}>
-        {count.format(new Date(card.verified_on))}
-      </time></p>
     </article>
   )
 }
@@ -216,14 +220,14 @@ function DocumentChecklist({ checklist, name, nameLanguage, progress, onToggle, 
   )
 }
 
-export function SchemeInformation({ reply, t, language, apiUrl, progress, onToggle, onPrint, printActive }: {
+export function SchemeInformation({ reply, t, language, apiUrl, progress, onToggle, onPrint, printActive, compact = false }: {
   reply: ChatReply; t: Translate; language: Language; apiUrl?: string; progress: ChecklistProgress;
-  onToggle: (key: string) => void; onPrint: () => void; printActive: boolean
+  onToggle: (key: string) => void; onPrint: () => void; printActive: boolean; compact?: boolean
 }) {
   const { checklist } = reply
   if (!reply.scheme_cards.length && !reply.sources.length) return null
   const schemeName = reply.scheme_cards.find((card) => card.id === checklist?.scheme_id)?.name ?? ''
-  return (
+  const content = (
     <div className="scheme-information">
       {language !== 'en' && <p className="evidence-note">{t('evidenceEnglish')}</p>}
       <Sources sources={reply.sources} t={t} />
@@ -236,4 +240,8 @@ export function SchemeInformation({ reply, t, language, apiUrl, progress, onTogg
       )}
     </div>
   )
+  return compact ? <details className="evidence-details older-evidence">
+    <summary>{t('showEvidence')}<ChevronDown aria-hidden="true" /></summary>
+    {content}
+  </details> : content
 }
