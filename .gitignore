@@ -1,0 +1,25 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+.venv/
+.uv-cache/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.chat-index/
+
+# Frontend
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Local logs and OS files
+.release-check/
+*.log
+.DS_Store
+Thumbs.db

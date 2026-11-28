@@ -1,0 +1,419 @@
+import { useEffect, useRef, useState } from 'react'
+import type { ChatReply, Language, SubmittedReply, Turn } from './contracts'
+import { initialLanguage, type CopyKey } from './language'
+import { canRecord, RecordingError, ReplyAudio, startRecording } from './media'
+
+type VoiceStatus = {
+  transcription_available: boolean
+  synthesis_available: boolean
+  max_audio_seconds: number
+  max_audio_bytes: number
+  audio_types: string[]
+}
+
+type Transcript = { transcript: string; language?: Language }
+type Phase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'confirming' | 'thinking' | 'synthesizing' | 'speaking'
+type Issue = Extract<CopyKey, 'serviceSetup' | 'network' | 'speechError' | 'chatError' | 'privateAudio' |
+  'tooLong' | 'unsupportedMic' | 'unclear' | 'audioExpired' | 'denied' | 'microphoneError' | 'playbackError'>
+
+class ApiError extends Error {
+  constructor(readonly status: number, readonly detail: string) {
+    super('Request failed')
+  }
+}
+
+function issueFor(cause: unknown, action: 'chat' | 'transcribe' | 'synthesize'): Issue {
+  if (cause instanceof TypeError || (cause instanceof DOMException && cause.name === 'TimeoutError')) return 'network'
+  if (action === 'chat') return 'chatError'
+  if (cause instanceof ApiError) {
+    if (action === 'synthesize' && [404, 410].includes(cause.status)) return 'audioExpired'
+    if (cause.status === 415) return 'unsupportedMic'
+    if (cause.status === 413) return 'tooLong'
+    if (cause.status === 408) return 'network'
+    if (action === 'transcribe' && [400, 422].includes(cause.status)) {
+      return cause.detail.includes('private information') ? 'privateAudio' : 'unclear'
+    }
+  }
+  return 'speechError'
+}
+
+export function useConversation(apiUrl: string | undefined) {
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [voice, setVoice] = useState<VoiceStatus | null | undefined>(apiUrl ? undefined : null)
+  const [voiceCheck, setVoiceCheck] = useState(0)
+  const [transcriptionFailures, setTranscriptionFailures] = useState(0)
+  const [consent, setConsent] = useState(false)
+  const [elapsed, setElapsed] = useState(0)
+  const [draft, setDraft] = useState('')
+  const [transcript, setTranscript] = useState<Transcript>()
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [audioReady, setAudioReady] = useState(false)
+  const [guidePlaying, setGuidePlaying] = useState(false)
+  const [language, setLanguage] = useState(() => initialLanguage(navigator.language))
+  const [error, setError] = useState<Issue>()
+  const [expired, setExpired] = useState(false)
+  const [sessionVersion, setSessionVersion] = useState(0)
+  const operation = useRef<AbortController>(null)
+  const synthesisOperation = useRef<AbortController>(null)
+  const conversationId = useRef<string>(null)
+  const recording = useRef<Awaited<ReturnType<typeof startRecording>>>(null)
+  const turnId = useRef(0)
+  const [player] = useState(() => new ReplyAudio())
+  const [guidePlayer] = useState(() => new ReplyAudio())
+  const reply = turns.at(-1)?.reply
+
+  async function request<T>(path: string, signal: AbortSignal, read: (res: Response) => Promise<T>, init?: RequestInit) {
+    const controller = new AbortController()
+    const cancel = () => controller.abort()
+    if (signal.aborted) cancel()
+    signal.addEventListener('abort', cancel, { once: true })
+    let timedOut = false
+    const timeout = window.setTimeout(() => {
+      timedOut = true
+      cancel()
+    }, 65000)
+    try {
+      const response = await fetch(apiUrl + '/api/' + path, {
+        ...init, cache: 'no-store', signal: controller.signal,
+      })
+      if (!response.ok) {
+        const detail = (await response.json().catch(() => null))?.detail
+        throw new ApiError(response.status, typeof detail === 'string' ? detail : '')
+      }
+      return await read(response)
+    } catch (cause) {
+      if (timedOut) throw new DOMException('Request timed out', 'TimeoutError')
+      throw cause
+    } finally {
+      window.clearTimeout(timeout)
+      signal.removeEventListener('abort', cancel)
+    }
+  }
+
+  useEffect(() => {
+    if (!apiUrl) return
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => {
+      controller.abort()
+      setVoice(null)
+    }, 5000)
+    fetch(apiUrl + '/api/voice/status', { cache: 'no-store', signal: controller.signal })
+      .then((res) => res.ok ? res.json() : null)
+      .then((status: VoiceStatus | null) => {
+        if (!controller.signal.aborted) setVoice(status)
+      })
+      .catch(() => { if (!controller.signal.aborted) setVoice(null) })
+      .finally(() => window.clearTimeout(timeout))
+    return () => {
+      window.clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [apiUrl, voiceCheck])
+
+  useEffect(() => () => {
+    operation.current?.abort()
+    operation.current = null
+    synthesisOperation.current = null
+    player.clear()
+    guidePlayer.clear()
+  }, [apiUrl, player, guidePlayer])
+
+  function retryVoiceStatus() {
+    if (!apiUrl || voice !== null) return
+    setVoice(undefined)
+    setVoiceCheck((check) => check + 1)
+  }
+
+  function begin(next: Phase) {
+    if (operation.current) return
+    const controller = new AbortController()
+    operation.current = controller
+    setError(undefined)
+    setPhase(next)
+    return controller
+  }
+
+  function finish(controller: AbortController, next: Phase = 'idle') {
+    if (operation.current !== controller) return
+    operation.current = null
+    setPhase(next)
+  }
+
+  function stopGuide() {
+    guidePlayer.clear()
+    setGuidePlaying(false)
+  }
+
+  function changeLanguage(next: Language) {
+    stopGuide()
+    setLanguage(next)
+  }
+
+  function toggleGuide() {
+    if (guidePlaying) {
+      stopGuide()
+    } else if (phase === 'idle') {
+      setError(undefined)
+      guidePlayer.loadSource(import.meta.env.BASE_URL + 'guide/' + language + '.mp3')
+      setGuidePlaying(true)
+      guidePlayer.play(stopGuide, () => {
+        stopGuide()
+        setError('playbackError')
+      })
+    }
+  }
+
+  async function transcribe(audio: Blob, controller: AbortController) {
+    if (operation.current !== controller) return
+    recording.current = null
+    setPhase('transcribing')
+    try {
+      const result = await request<Transcript>('voice/transcribe', controller.signal, (res) => res.json(), {
+        method: 'POST', headers: { 'Content-Type': audio.type }, body: audio,
+      })
+      if (operation.current !== controller) return
+      if (!result.transcript?.trim()) throw new ApiError(422, '')
+      setTranscript(result)
+      setTranscriptionFailures(0)
+      finish(controller, 'confirming')
+    } catch (cause) {
+      if (operation.current !== controller) return
+      setTranscriptionFailures((count) => Math.min(count + 1, 2))
+      setError(issueFor(cause, 'transcribe'))
+      finish(controller)
+    }
+  }
+
+  function discardTranscript() {
+    if (operation.current) return
+    setTranscript(undefined)
+    setError(undefined)
+    setPhase('idle')
+  }
+
+  function stop() {
+    const active = operation.current
+    if (active && active !== synthesisOperation.current) return
+    if (active) {
+      active.abort()
+      operation.current = null
+      synthesisOperation.current = null
+    }
+    player.stop()
+    setPhase('idle')
+  }
+
+  async function record() {
+    if (phase === 'recording') {
+      recording.current?.stop()
+      return
+    }
+    if ((operation.current && operation.current !== synthesisOperation.current) ||
+        !['idle', 'speaking', 'synthesizing', 'confirming'].includes(phase) ||
+        !consent || !voice?.transcription_available) return
+    if (phase === 'speaking' || phase === 'synthesizing') stop()
+    if (phase === 'confirming') discardTranscript()
+    stopGuide()
+    const controller = begin('permission')
+    if (!controller) return
+    setElapsed(0)
+    try {
+      const active = await startRecording({
+        audioTypes: voice.audio_types,
+        maxSeconds: voice.max_audio_seconds,
+        maxBytes: voice.max_audio_bytes,
+        signal: controller.signal,
+        onElapsed: setElapsed,
+        onComplete: (audio) => void transcribe(audio, controller),
+        onError: (issue) => {
+          if (operation.current !== controller) return
+          recording.current = null
+          if (issue === 'unclear') setTranscriptionFailures((count) => Math.min(count + 1, 2))
+          setError(issue)
+          finish(controller)
+        },
+      })
+      if (operation.current === controller) {
+        recording.current = active
+        setPhase('recording')
+      }
+    } catch (cause) {
+      if (controller.signal.aborted) return
+      const denied = cause instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(cause.name)
+      setError(denied ? 'denied' : cause instanceof RecordingError ? cause.issue : 'microphoneError')
+      finish(controller)
+    }
+  }
+
+  function playAudio() {
+    stopGuide()
+    setError(undefined)
+    setPhase('speaking')
+    player.play(() => setPhase('idle'), () => {
+      setPhase('idle')
+      setError('playbackError')
+    })
+  }
+
+  async function synthesize(result: SubmittedReply, controller: AbortController) {
+    synthesisOperation.current = controller
+    setPhase('synthesizing')
+    try {
+      const audio = await request('voice/synthesize', controller.signal, (res) => res.blob(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversation_id: result.message.conversation_id, response_id: result.voiceId }),
+      })
+      if (operation.current !== controller) return
+      if (audio.type !== 'audio/wav' || !audio.size) throw new Error('Invalid spoken audio')
+      player.load(audio)
+      setAudioReady(true)
+      finish(controller)
+      playAudio()
+    } catch (cause) {
+      if (operation.current !== controller) return
+      setError(issueFor(cause, 'synthesize'))
+      finish(controller)
+    } finally {
+      if (synthesisOperation.current === controller) synthesisOperation.current = null
+    }
+  }
+
+  function deleteSession(id: string) {
+    if (!apiUrl) return
+    void fetch(apiUrl + '/api/conversations/' + encodeURIComponent(id), {
+      method: 'DELETE', cache: 'no-store', keepalive: true,
+    }).catch(() => undefined)
+  }
+
+  async function submit(suggestion?: string) {
+    if (operation.current && operation.current !== synthesisOperation.current) return
+    const fromVoice = phase === 'confirming'
+    const message = (suggestion ?? (fromVoice ? transcript?.transcript : draft))?.trim()
+    if ((!fromVoice && !['idle', 'speaking', 'synthesizing'].includes(phase)) || !message || message.length > 1200) return
+    if (!apiUrl) {
+      setError('serviceSetup')
+      return
+    }
+    if (phase === 'speaking' || phase === 'synthesizing') stop()
+    stopGuide()
+    const controller = begin('thinking')
+    if (!controller) return
+    const signal = controller.signal
+    player.stop()
+
+    async function send() {
+      if (!conversationId.current) {
+        const { conversation_id: id } = await request<{ conversation_id: string }>(
+          'conversations', signal, (res) => res.json(), { method: 'POST' },
+        )
+        if (operation.current !== controller) {
+          deleteSession(id)
+          throw new Error('Conversation changed')
+        }
+        conversationId.current = id
+      }
+      return request<SubmittedReply>('chat', signal, async (res) => ({
+        message: await res.json() as ChatReply, voiceId: res.headers.get('X-Voice-Response-Id'),
+      }), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ conversation_id: conversationId.current, message, language }),
+      })
+    }
+
+    try {
+      let result: SubmittedReply
+      try {
+        result = await send()
+      } catch (cause) {
+        if (operation.current !== controller) return
+        if (!(cause instanceof ApiError) || ![404, 410].includes(cause.status)) throw cause
+        conversationId.current = null
+        player.clear()
+        setAudioReady(false)
+        setTurns([])
+        setSessionVersion((version) => version + 1)
+        setExpired(true)
+        result = await send()
+      }
+      if (operation.current !== controller) return
+      const turn = { id: ++turnId.current, input: result.message.status === 'rejected' ? null : message, language, reply: result }
+      const resetRequested = result.message.intent === 'reset_conversation'
+      player.clear()
+      setAudioReady(false)
+      setTurns((previous) => resetRequested ? [turn] : [...previous.slice(-23), turn])
+      setTranscript(undefined)
+      if (resetRequested) {
+        setSessionVersion((version) => version + 1)
+        setExpired(false)
+        setDraft('')
+      } else if (!suggestion && !fromVoice) {
+        setDraft((current) => current.trim() === message ? '' : current)
+      }
+      if (fromVoice && voice?.synthesis_available && result.voiceId) {
+        await synthesize(result, controller)
+      } else {
+        finish(controller)
+      }
+    } catch (cause) {
+      if (signal.aborted) return
+      setError(issueFor(cause, 'chat'))
+      finish(controller, fromVoice ? 'confirming' : 'idle')
+    }
+  }
+
+  function play() {
+    if (phase !== 'idle' || operation.current || !reply?.voiceId) return
+    stopGuide()
+    if (player.ready) {
+      playAudio()
+    } else {
+      const controller = begin('synthesizing')
+      if (controller) void synthesize(reply, controller)
+    }
+  }
+
+  function cancelRecording() {
+    if (!['permission', 'recording', 'transcribing'].includes(phase)) return
+    const controller = operation.current
+    if (!controller) return
+    controller.abort()
+    recording.current = null
+    finish(controller)
+  }
+
+  function reset() {
+    const id = conversationId.current
+    conversationId.current = null
+    operation.current?.abort()
+    operation.current = null
+    synthesisOperation.current = null
+    recording.current = null
+    player.clear()
+    stopGuide()
+    setPhase('idle')
+    setElapsed(0)
+    setDraft('')
+    setTranscript(undefined)
+    setTurns([])
+    setAudioReady(false)
+    setError(undefined)
+    setTranscriptionFailures(0)
+    setExpired(false)
+    setSessionVersion((version) => version + 1)
+    retryVoiceStatus()
+    if (id) deleteSession(id)
+  }
+
+  function editTranscript(value: string) {
+    setTranscript((previous) => previous && { ...previous, transcript: value })
+  }
+
+  return {
+    phase, voice, consent, setConsent, elapsed, draft, setDraft, transcript, editTranscript, turns, audioReady,
+    language, changeLanguage, error, expired, sessionVersion, record, submit, play, stop, reset,
+    guidePlaying, toggleGuide, discardTranscript, cancelRecording, recordingSupported: canRecord(),
+    transcriptionFailures, retryVoiceStatus, canRetryVoice: Boolean(apiUrl && voice === null && canRecord()),
+  }
+}

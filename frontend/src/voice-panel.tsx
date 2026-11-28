@@ -1,0 +1,127 @@
+import { useEffect, useRef } from 'react'
+import { Check, CircleAlert, Headphones, Keyboard, LoaderCircle, Mic, RotateCcw, Send, Square } from 'lucide-react'
+import { languageNames, locales, type Translate } from './language'
+import type { useConversation } from './use-conversation'
+
+type Chat = ReturnType<typeof useConversation>
+
+export function VoicePanel({ chat, t, onType }: { chat: Chat; t: Translate; onType: () => void }) {
+  const { phase, voice, error } = chat
+  const recording = phase === 'recording'
+  const ready = ['idle', 'speaking', 'synthesizing'].includes(phase)
+  const busy = ['permission', 'transcribing', 'thinking', 'synthesizing'].includes(phase)
+  const available = chat.recordingSupported && voice?.transcription_available
+  const activity = phase === 'idle'
+    ? error ? undefined : !chat.recordingSupported ? t('unsupportedMic')
+      : voice === undefined ? t('speechChecking') : !available ? t('speechDown')
+        : chat.consent ? t('idle') : t('consentFirst')
+    : t(phase)
+  const action = t(recording ? 'finish' : chat.transcriptionFailures >= 2 ? 'recordAgain' : 'start')
+  const number = new Intl.NumberFormat(locales[chat.language])
+
+  return (
+    <section className="voice-panel" aria-label={t('voiceTitle')} data-phase={phase}>
+      <div className="voice-heading">
+        <h2>{t('voiceTitle')}</h2>
+        <button className="quiet-button guide-button" type="button" onClick={chat.toggleGuide}
+          disabled={phase !== 'idle' && !chat.guidePlaying}>
+          {chat.guidePlaying ? <Square aria-hidden="true" /> : <Headphones aria-hidden="true" />}
+          {t(chat.guidePlaying ? 'stopGuide' : 'listenGuide')}
+        </button>
+      </div>
+      <p className="voice-intro">{t('voiceIntro')}</p>
+      <div className="voice-interaction">
+        <div className="mic-frame">
+          <button className="mic-button" type="button" aria-label={action} aria-describedby="voice-activity"
+            disabled={!recording && (!ready || !available || !chat.consent)}
+            onClick={() => void chat.record()}>
+            {recording ? <Square aria-hidden="true" fill="currentColor" />
+              : busy ? <LoaderCircle className="spinner" aria-hidden="true" />
+                : <Mic aria-hidden="true" />}
+          </button>
+        </div>
+        <div className="voice-feedback">
+          <p className="mic-action">{recording || ready ? action : t('voiceTitle')}</p>
+          <p className="voice-activity" id="voice-activity" role="status" aria-atomic="true">
+            {recording && <span className="recording-dot" aria-hidden="true" />}
+            {activity}
+          </p>
+          {recording && <p className="timer" aria-label={t('timer')}>
+            {number.format(chat.elapsed)} / {number.format(voice?.max_audio_seconds ?? 0)} s
+          </p>}
+          {['permission', 'recording', 'transcribing'].includes(phase) && (
+            <button type="button" className="quiet-button" onClick={chat.cancelRecording}>{t('cancelRecording')}</button>
+          )}
+        </div>
+      </div>
+      {available && (
+        <label className="consent">
+          <input type="checkbox" checked={chat.consent} disabled={!ready}
+            onChange={(event) => chat.setConsent(event.currentTarget.checked)} />
+          {t('consent')}
+        </label>
+      )}
+      {error && !chat.transcript && <p className="alert" role="alert"><CircleAlert aria-hidden="true" />{t(error)}</p>}
+      {phase === 'idle' && chat.transcriptionFailures >= 2 && (
+        <p className="voice-activity" role="status">{t('transcriptionFallback')}</p>
+      )}
+      {chat.canRetryVoice && phase === 'idle' && (
+        <button type="button" className="quiet-button" onClick={chat.retryVoiceStatus}>{t('retryVoice')}</button>
+      )}
+      <button type="button" className="quiet-button type-link" onClick={onType}>
+        <Keyboard aria-hidden="true" />{t('typeInstead')}
+      </button>
+    </section>
+  )
+}
+
+export function TranscriptReview({ chat, t }: { chat: Chat; t: Translate }) {
+  const heading = useRef<HTMLHeadingElement>(null)
+  const { transcript, phase, error } = chat
+  const reviewing = phase === 'confirming'
+  useEffect(() => { heading.current?.focus() }, [])
+  if (!transcript) return null
+
+  return (
+    <form className="review" aria-labelledby="review-heading"
+      onSubmit={(event) => { event.preventDefault(); void chat.submit() }}>
+      <h2 id="review-heading" tabIndex={-1} ref={heading}>{t('review')}</h2>
+      <p id="review-note">
+        {t('reviewNote')}{' '}
+        {transcript.language && <>{t('detected')} <span lang={transcript.language}>{languageNames[transcript.language]}</span>.</>}
+      </p>
+      <label htmlFor="transcript" className="sr-only">{t('review')}</label>
+      <textarea id="transcript" rows={3} aria-describedby="review-note" maxLength={1200}
+        value={transcript.transcript} readOnly={!reviewing} lang={transcript.language}
+        onChange={(event) => chat.editTranscript(event.currentTarget.value)} />
+      {error && <p className="alert" role="alert"><CircleAlert aria-hidden="true" />{t(error)}</p>}
+      <div className="actions">
+        <button className="primary-button" type="submit" disabled={!reviewing || !transcript.transcript.trim()}>
+          <Check aria-hidden="true" />{t('confirm')}
+        </button>
+        <button className="outline-button" type="button" disabled={!reviewing} onClick={() => void chat.record()}>
+          <RotateCcw aria-hidden="true" />{t('recordAgain')}
+        </button>
+        <button className="quiet-button" type="button" disabled={!reviewing} onClick={chat.discardTranscript}>{t('cancel')}</button>
+      </div>
+    </form>
+  )
+}
+
+export function TextComposer({ chat, t, input }: {
+  chat: Chat; t: Translate; input: React.RefObject<HTMLTextAreaElement | null>
+}) {
+  const canSend = ['idle', 'speaking', 'synthesizing'].includes(chat.phase)
+  return (
+    <form className="text-form" onSubmit={(event) => { event.preventDefault(); void chat.submit() }}>
+      <label htmlFor="message">{t('typeInstead')}</label>
+      <div className="text-row">
+        <textarea ref={input} id="message" rows={2} maxLength={1200} value={chat.draft}
+          placeholder={t('typePlaceholder')} onChange={(event) => chat.setDraft(event.currentTarget.value)} />
+        <button className="primary-button send-button" type="submit" disabled={!canSend || !chat.draft.trim()}>
+          <Send aria-hidden="true" /><span>{t('send')}</span>
+        </button>
+      </div>
+    </form>
+  )
+}

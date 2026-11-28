@@ -1,0 +1,1193 @@
+{
+  "sources": [
+    {
+      "id": "shravan_page",
+      "title": "Maharashtra SJSA: Shravan Bal scheme",
+      "url": "https://sjsa.maharashtra.gov.in/en/scheme/shravan-bal-rajya-nivruttivetan-yojana/",
+      "section": "Eligibility, benefits, application office, portal link"
+    },
+    {
+      "id": "ignoaps_page",
+      "title": "Maharashtra SJSA: IGNOAPS",
+      "url": "https://sjsa.maharashtra.gov.in/en/scheme/indira-gandhi-national-old-age-pension-scheme/",
+      "section": "Maharashtra age and BPL criteria, state and central shares, application office, portal link"
+    },
+    {
+      "id": "sanjay_page",
+      "title": "Maharashtra SJSA: Sanjay Gandhi scheme",
+      "url": "https://sjsa.maharashtra.gov.in/en/scheme/sanjay-gandhi-niradhar-anudan-yojana/",
+      "section": "Beneficiary categories, means test, application office, portal link"
+    },
+    {
+      "id": "gr_2019_sanjay",
+      "title": "Maharashtra Special Assistance Resolution, 20 August 2019",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/201908211212469922.pdf",
+      "section": "Appendix 1, Model 1, PDF pages 11–14"
+    },
+    {
+      "id": "gr_2019_form",
+      "title": "Maharashtra Special Assistance Resolution, 20 August 2019",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/201908211212469922.pdf",
+      "section": "Appendix 1, Model 3, common application form, PDF pages 20–24"
+    },
+    {
+      "id": "gr_2019_shravan",
+      "title": "Maharashtra Special Assistance Resolution, 20 August 2019",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/201908211212469922.pdf",
+      "section": "Appendix 2, PDF pages 32–33"
+    },
+    {
+      "id": "gr_2019_ignoaps",
+      "title": "Maharashtra Special Assistance Resolution, 20 August 2019",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/201908211212469922.pdf",
+      "section": "Appendix 3, PDF pages 34–35"
+    },
+    {
+      "id": "gr_2021",
+      "title": "Maharashtra Special Assistance amendment, 3 May 2021",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/English/202105031443584422.pdf",
+      "section": "Clauses 1–2 and 5, application receipt, age documents and widow residency exception"
+    },
+    {
+      "id": "gr_2023",
+      "title": "Maharashtra Special Assistance benefit revision, 5 July 2023",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/English/202307061137387522.pdf",
+      "section": "Operative clauses and revised assistance table"
+    },
+    {
+      "id": "gr_2025_disability",
+      "title": "Maharashtra disability benefit revision, 15 September 2025",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/202509151544573022.pdf",
+      "section": "Page 1, operative clauses 1, 3 and 5"
+    },
+    {
+      "id": "gr_2025_dbt",
+      "title": "Maharashtra DBT resolution, 25 September 2025",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/202509251728107122.pdf",
+      "section": "Page 2, payment through the DBT portal"
+    },
+    {
+      "id": "circular_2026_disability",
+      "title": "Maharashtra disability scheme delivery circular, 4 May 2026",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/202605041453585035.pdf",
+      "section": "Pages 1–2, transfer of administration, local delivery and UDID registration"
+    },
+    {
+      "id": "gr_2026_udid",
+      "title": "Maharashtra UDID extension, 28 September 2026",
+      "url": "https://gr.maharashtra.gov.in/Site/Upload/Government%20Resolutions/Marathi/202609281329311935.pdf",
+      "section": "Pages 1–2, prior UDID requirement and extension for existing beneficiaries only"
+    },
+    {
+      "id": "nsap_guidelines",
+      "title": "Ministry of Rural Development: NSAP Guidelines",
+      "url": "https://rural.gov.in/sites/default/files/NSAP_Guidelines_English.pdf",
+      "section": "Section 2.3, national age, BPL eligibility and central benefit bands"
+    },
+    {
+      "id": "nsap_2026",
+      "title": "Government of India PIB: pension rates under IGNOAPS",
+      "url": "https://www.pib.gov.in/PressReleseDetailm.aspx?PRID=2226202&lang=1&reg=5",
+      "section": "Current central rates and age bands reported in 2026"
+    },
+    {
+      "id": "ahilyanagar",
+      "title": "Ahilyanagar district: Special Assistance guidance",
+      "url": "https://ahilyanagar.maharashtra.gov.in/%E0%A4%B8%E0%A4%82%E0%A4%9C%E0%A4%AF-%E0%A4%97%E0%A4%BE%E0%A4%82%E0%A4%A7%E0%A5%80-2/",
+      "section": "Scheme rows 1, 2 and 6, district implementation and certificates"
+    },
+    {
+      "id": "wardha_shravan",
+      "title": "Wardha district: Shravan Bal application guidance",
+      "url": "https://wardha.gov.in/%E0%A4%B6%E0%A5%8D%E0%A4%B0%E0%A4%BE%E0%A4%B5%E0%A4%A3%E0%A4%AC%E0%A4%BE%E0%A4%B3-%E0%A4%B8%E0%A5%87%E0%A4%B5%E0%A4%BE-%E0%A4%B0%E0%A4%BE%E0%A4%9C%E0%A5%8D%E0%A4%AF-%E0%A4%A8%E0%A4%BF%E0%A4%B5/",
+      "section": "Required documents and district application information"
+    },
+    {
+      "id": "wardha_ignoaps",
+      "title": "Wardha district: IGNOAPS application guidance",
+      "url": "https://wardha.gov.in/%E0%A4%87%E0%A4%82%E0%A4%A6%E0%A4%BF%E0%A4%B0%E0%A4%BE-%E0%A4%97%E0%A4%BE%E0%A4%82%E0%A4%A7%E0%A5%80-%E0%A4%B0%E0%A4%BE%E0%A4%B7%E0%A5%8D%E0%A4%9F%E0%A5%8D%E0%A4%B0%E0%A5%80%E0%A4%AF-%E0%A4%B5/",
+      "section": "Required documents and district application information"
+    },
+    {
+      "id": "wardha_sanjay",
+      "title": "Wardha district: Sanjay Gandhi application guidance",
+      "url": "https://wardha.gov.in/%E0%A4%B8%E0%A4%82%E0%A4%9C%E0%A4%AF-%E0%A4%97%E0%A4%BE%E0%A4%82%E0%A4%A7%E0%A5%80-%E0%A4%A8%E0%A4%BF%E0%A4%B0%E0%A4%BE%E0%A4%A7%E0%A4%BE%E0%A4%B0-%E0%A4%85%E0%A4%A8%E0%A5%81%E0%A4%A6%E0%A4%BE/",
+      "section": "Required documents and district application information"
+    },
+    {
+      "id": "portal_directory",
+      "title": "Maharashtra SJSA: Special Assistance Schemes",
+      "url": "https://sjsa.maharashtra.gov.in/en/service/special-assistance-schemes/",
+      "section": "Department links to the state and national portals"
+    },
+    {
+      "id": "mahadbt_landing",
+      "title": "Maharashtra MahaDBT 2.0",
+      "url": "https://mahadbt2.maharashtra.gov.in/",
+      "section": "Public homepage reached from the Maharashtra Special Assistance portal"
+    },
+    {
+      "id": "sanjay_marathi",
+      "title": "Maharashtra SJSA: Marathi Sanjay Gandhi scheme guidance",
+      "url": "https://sjsa.maharashtra.gov.in/scheme/%E0%A4%B8%E0%A4%82%E0%A4%9C%E0%A4%AF-%E0%A4%97%E0%A4%BE%E0%A4%82%E0%A4%A7%E0%A5%80-%E0%A4%A8%E0%A4%BF%E0%A4%B0%E0%A4%BE%E0%A4%A7%E0%A4%BE%E0%A4%B0-%E0%A4%85%E0%A4%A8%E0%A5%81%E0%A4%A6%E0%A4%BE/",
+      "section": "Age and category wording"
+    }
+  ],
+  "schemes": [
+    {
+      "id": "shravan_bal",
+      "localization": {
+        "names": {
+          "en": "Shravan Bal Seva State Pension Scheme",
+          "hi": "श्रवण बाल सेवा राज्य पेंशन योजना",
+          "mr": "श्रावणबाळ सेवा राज्य निवृत्तीवेतन योजना"
+        },
+        "generated_languages": ["hi"],
+        "alternative_names": ["Shravanbal Seva Rajya Nivruttivetan Yojana", "Shravan Bal Pension"],
+        "search_keywords": ["old-age pension", "वृद्ध पेंशन", "ज्येष्ठ नागरिक", "श्रावणबाळ"]
+      },
+      "description": {
+        "text": "Maharashtra-funded pension assistance for older people.",
+        "source_ids": ["shravan_page", "gr_2019_shravan"]
+      },
+      "state": "Maharashtra",
+      "geographical_scope": {
+        "text": "Maharashtra, including rural and urban applicants.",
+        "source_ids": ["shravan_page", "gr_2019_shravan"]
+      },
+      "target_beneficiaries": [
+        {
+          "text": "People aged 65 or older in an eligible BPL household or within the applicable income limit.",
+          "source_ids": ["shravan_page", "gr_2019_shravan"]
+        }
+      ],
+      "eligibility_criteria": [
+        {
+          "text": "Age 65 or older and ordinarily at least 15 years of Maharashtra residence. The 2021 widow exception requires office verification.",
+          "source_ids": ["gr_2019_shravan", "gr_2021"]
+        },
+        {
+          "text": "BPL listing or the applicable annual household income limit. The state page uses under ₹21,000. Appendix 2 and Ahilyanagar use up to ₹21,000 and also list up to ₹50,000 for eligible disability beneficiaries.",
+          "source_ids": ["shravan_page", "gr_2019_shravan", "ahilyanagar"]
+        },
+        {
+          "text": "Separate regular monthly government assistance may restrict entitlement. The IGNOAPS state top-up is a coordinated component.",
+          "source_ids": ["gr_2019_shravan", "ignoaps_page"]
+        }
+      ],
+      "eligibility_rule": {
+        "kind": "all",
+        "rules": [
+          {
+            "kind": "number",
+            "field": "age",
+            "operator": "gte",
+            "value": 65,
+            "text": "Age 65 or older.",
+            "source_ids": ["shravan_page", "gr_2019_shravan"]
+          },
+          {
+            "kind": "any",
+            "rules": [
+              {
+                "kind": "flag",
+                "field": "is_bpl",
+                "value": true,
+                "text": "Household is on the official BPL list.",
+                "source_ids": ["shravan_page", "gr_2019_shravan"]
+              },
+              {
+                "kind": "number",
+                "field": "annual_income_inr",
+                "operator": "lt",
+                "value": 21000,
+                "text": "Annual household income below ₹21,000.",
+                "source_ids": ["shravan_page", "gr_2019_shravan"]
+              },
+              {
+                "kind": "all",
+                "rules": [
+                  {
+                    "kind": "number",
+                    "field": "annual_income_inr",
+                    "operator": "lte",
+                    "value": 50000,
+                    "text": "Annual household income at most ₹50,000 for the disability route.",
+                    "source_ids": ["gr_2019_shravan", "ahilyanagar"]
+                  },
+                  {
+                    "kind": "category",
+                    "categories": ["disability"],
+                    "text": "Disability beneficiary category.",
+                    "source_ids": ["gr_2019_shravan"]
+                  }
+                ]
+              },
+              {
+                "kind": "review",
+                "condition": {
+                  "kind": "number",
+                  "field": "annual_income_inr",
+                  "operator": "eq",
+                  "value": 21000,
+                  "text": "Annual household income is exactly ₹21,000.",
+                  "source_ids": ["gr_2019_shravan"]
+                },
+                "text": "The department page says below ₹21,000, while Appendix 2 and Ahilyanagar say up to ₹21,000. Confirm the exact boundary with the Tehsildar.",
+                "source_ids": ["shravan_page", "gr_2019_shravan", "ahilyanagar"]
+              }
+            ]
+          },
+          {
+            "kind": "any",
+            "rules": [
+              {
+                "kind": "number",
+                "field": "maharashtra_residency_years",
+                "operator": "gte",
+                "value": 15,
+                "text": "At least 15 completed years of Maharashtra residence.",
+                "source_ids": ["gr_2019_shravan"]
+              },
+              {
+                "kind": "review",
+                "condition": {
+                  "kind": "all",
+                  "rules": [
+                    {
+                      "kind": "number",
+                      "field": "maharashtra_residency_years",
+                      "operator": "lt",
+                      "value": 15,
+                      "text": "Fewer than 15 years of Maharashtra residence.",
+                      "source_ids": ["gr_2019_shravan"]
+                    },
+                    {
+                      "kind": "category",
+                      "categories": ["destitute_widow"],
+                      "text": "Widow residency exception may apply.",
+                      "source_ids": ["gr_2021"]
+                    }
+                  ]
+                },
+                "text": "The 2021 amendment permits a residency exception for widows who moved from another state after marriage if their spouse met the 15-year requirement. Ask the office to confirm this case.",
+                "source_ids": ["gr_2021", "gr_2019_shravan"]
+              }
+            ]
+          },
+          {
+            "kind": "any",
+            "rules": [
+              {
+                "kind": "flag",
+                "field": "has_other_monthly_government_benefit",
+                "value": false,
+                "text": "Applicant reports no separate regular monthly government assistance.",
+                "source_ids": ["gr_2019_shravan"]
+              },
+              {
+                "kind": "review",
+                "condition": {
+                  "kind": "flag",
+                  "field": "has_other_monthly_government_benefit",
+                  "value": true,
+                  "text": "Applicant reports existing monthly assistance.",
+                  "source_ids": ["gr_2019_shravan"]
+                },
+                "text": "The state rules restrict separate monthly assistance. Ask the Tehsildar to check whether the existing payment is a coordinated share, a transition, or a separate benefit that prevents sanction.",
+                "source_ids": ["gr_2019_shravan"]
+              }
+            ]
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "monthly_inr": 1500,
+          "component": "state_scheme",
+          "text": "Standard monthly amount for the state-only route. Under the coordinated BPL route the state payment may be the top-up component.",
+          "source_ids": ["shravan_page", "gr_2023", "ignoaps_page"],
+          "effective_from": "2023-07-05"
+        },
+        {
+          "monthly_inr": 2500,
+          "component": "total",
+          "text": "Monthly amount for eligible disability beneficiaries covered by the September 2025 resolution, subject to official sanction. This is the revised amount.",
+          "source_ids": ["gr_2025_disability"],
+          "effective_from": "2025-10-01"
+        }
+      ],
+      "required_documents": [
+        {
+          "name": "Prescribed application form",
+          "guidance": "Ask for the current Special Assistance application form at the receiving office.",
+          "source_ids": ["gr_2019_form"]
+        },
+        {
+          "name": "Proof of age",
+          "guidance": "Use an accepted option such as a certified birth-register extract, school-leaving certificate, or an age entry from a ration card or electoral roll. If no accepted record is available, ask about proof from a government medical officer.",
+          "source_ids": ["gr_2021"]
+        },
+        {
+          "name": "Residence certificate",
+          "guidance": "The Maharashtra resolution lists an official residence certificate, for example from the Gram Sevak or Talathi.",
+          "source_ids": ["gr_2019_shravan"]
+        },
+        {
+          "name": "Aadhaar card copy for the official form",
+          "guidance": "The published government form asks for a copy. Confirm the current instructions with the receiving office and share it only through its official process.",
+          "source_ids": ["gr_2019_form"]
+        },
+        {
+          "name": "Certified BPL-list extract",
+          "guidance": "Use the certified household entry as evidence of BPL status.",
+          "route": "bpl",
+          "source_ids": ["gr_2019_shravan"]
+        },
+        {
+          "name": "Household income certificate",
+          "guidance": "For the income route, ask the Tehsildar or Sub-Divisional Officer for the required certificate.",
+          "route": "income",
+          "source_ids": ["gr_2019_shravan"]
+        },
+        {
+          "name": "Unique Disability ID (UDID) card",
+          "guidance": "For the disability route, ask the Tehsildar about the UDID registration requirement. The September 2026 extension applies only to specified pre-April 2026 beneficiaries.",
+          "categories": ["disability"],
+          "source_ids": ["gr_2026_udid"]
+        },
+        {
+          "name": "Self-declaration and ration card",
+          "guidance": "Wardha lists these in its local checklist.",
+          "district": "wardha",
+          "source_ids": ["wardha_shravan"]
+        }
+      ],
+      "suggested_documents": [
+        {
+          "name": "Existing pension sanction letter",
+          "guidance": "If you already receive assistance, bring the sanction details to the office to check overlap."
+        },
+        {
+          "name": "Disability certificate",
+          "guidance": "If applying through the disability route, ask the office which current proof it accepts alongside UDID.",
+          "categories": ["disability"]
+        }
+      ],
+      "application_steps": [
+        {
+          "text": "Contact the Collector’s office, Talathi office or the Tehsildar’s Special Assistance branch to apply.",
+          "source_ids": ["shravan_page"]
+        },
+        {
+          "text": "Use the prescribed form and submit it at a Tehsil, Talathi or Gram Panchayat office. Request the receipt for the submitted application.",
+          "source_ids": ["gr_2019_form", "gr_2021"]
+        },
+        {
+          "text": "For a disability-category application, contact the Tehsildar’s Special Assistance branch or district Collector on the local route and UDID registration.",
+          "source_ids": ["circular_2026_disability"]
+        }
+      ],
+      "portals": [
+        {
+          "url": "https://sas.mahait.org/",
+          "live_access_verified": true,
+          "text": "The department’s Special Assistance portal redirects to the public MahaDBT homepage. The state uses DBT for payments.",
+          "source_ids": ["portal_directory", "gr_2025_dbt", "mahadbt_landing"]
+        }
+      ],
+      "limitations": [
+        {
+          "status": "conflicting",
+          "text": "The official summary and the operative 2019 appendix use different wording at exactly ₹21,000. Cases relying on that boundary alone go to manual verification.",
+          "source_ids": ["shravan_page", "gr_2019_shravan", "ahilyanagar"]
+        },
+        {
+          "status": "scope_note",
+          "text": "The older ₹1,500 figures on the scheme pages are superseded for eligible disability beneficiaries by the September 2025 resolution, effective October 2025.",
+          "source_ids": ["gr_2023", "gr_2025_disability"]
+        },
+        {
+          "status": "scope_note",
+          "text": "From April 2026 the Disability Empowerment Department administers the disability cases covered by the transfer. The May circular retains local delivery through the Collector and Tehsildar while arrangements are made. The UDID extension to 31 December 2026 covers only specified beneficiaries already receiving the disability-category grant before April 2026.",
+          "source_ids": ["circular_2026_disability", "gr_2026_udid"]
+        },
+        {
+          "status": "unverified",
+          "text": "Scheme-specific public self-submission through MahaDBT remains unverified. Use the listed local office for application guidance.",
+          "source_ids": ["portal_directory", "mahadbt_landing"]
+        }
+      ],
+      "related_schemes": [
+        {
+          "scheme_id": "ignoaps",
+          "text": "Shravan Bal can provide the Maharashtra top-up to IGNOAPS. A coordinated payment uses central and state shares within a single total. Check the sanctioned payment with the Tehsildar before relying on any amounts.",
+          "source_ids": ["ignoaps_page", "gr_2019_shravan", "gr_2023"]
+        },
+        {
+          "scheme_id": "sanjay_gandhi",
+          "text": "At age 65, existing Sanjay Gandhi beneficiaries may move to an old-age scheme subject to its eligibility criteria. The government office assesses the transition.",
+          "source_ids": ["gr_2019_sanjay", "gr_2019_shravan"]
+        }
+      ],
+      "verified_on": "2026-11-27"
+    },
+    {
+      "id": "ignoaps",
+      "localization": {
+        "names": {
+          "en": "Indira Gandhi National Old Age Pension Scheme",
+          "hi": "इंदिरा गांधी राष्ट्रीय वृद्धावस्था पेंशन योजना",
+          "mr": "इंदिरा गांधी राष्ट्रीय वृद्धापकाळ निवृत्तीवेतन योजना"
+        },
+        "generated_languages": ["hi"],
+        "alternative_names": ["IGNOAPS", "NSAP old age pension"],
+        "search_keywords": ["BPL pension", "central pension", "वृद्धावस्था पेंशन", "वृद्धापकाळ निवृत्तीवेतन"]
+      },
+      "description": {
+        "text": "A centrally sponsored old-age pension under NSAP with a Maharashtra top-up for eligible state cases.",
+        "source_ids": ["nsap_guidelines", "ignoaps_page"]
+      },
+      "state": "Maharashtra",
+      "geographical_scope": {
+        "text": "National scheme. These application and top-up checks cover Maharashtra only.",
+        "source_ids": ["nsap_guidelines", "ignoaps_page"]
+      },
+      "target_beneficiaries": [
+        {
+          "text": "Older people in households on the official BPL list.",
+          "source_ids": ["nsap_guidelines", "ignoaps_page"]
+        }
+      ],
+      "eligibility_criteria": [
+        {
+          "text": "BPL listing is required. Central guidance starts at age 60 and Maharashtra's published processing guidance starts at 65. Ages 60–64 meeting BPL criteria go to manual verification.",
+          "source_ids": ["nsap_guidelines", "nsap_2026", "ignoaps_page", "gr_2019_ignoaps"]
+        },
+        {
+          "text": "The state appendix restricts separate regular monthly government assistance. The Shravan Bal top-up is coordinated. Ahilyanagar also lists a 15-year residence condition, which is not stated in the state IGNOAPS appendix.",
+          "source_ids": ["gr_2019_ignoaps", "ignoaps_page", "ahilyanagar"]
+        }
+      ],
+      "eligibility_rule": {
+        "kind": "all",
+        "rules": [
+          {
+            "kind": "flag",
+            "field": "is_bpl",
+            "value": true,
+            "text": "Household is on the official BPL list.",
+            "source_ids": ["nsap_guidelines", "ignoaps_page", "gr_2019_ignoaps"]
+          },
+          {
+            "kind": "any",
+            "rules": [
+              {
+                "kind": "all",
+                "rules": [
+                  {
+                    "kind": "number",
+                    "field": "age",
+                    "operator": "gte",
+                    "value": 65,
+                    "text": "Age 65 or older for the published Maharashtra route.",
+                    "source_ids": ["ignoaps_page", "gr_2019_ignoaps"]
+                  },
+                  {
+                    "kind": "any",
+                    "rules": [
+                      {
+                        "kind": "flag",
+                        "field": "has_other_monthly_government_benefit",
+                        "value": false,
+                        "text": "Applicant reports no separate regular monthly government assistance.",
+                        "source_ids": ["gr_2019_ignoaps"]
+                      },
+                      {
+                        "kind": "review",
+                        "condition": {
+                          "kind": "flag",
+                          "field": "has_other_monthly_government_benefit",
+                          "value": true,
+                          "text": "Applicant reports existing monthly assistance.",
+                          "source_ids": ["gr_2019_ignoaps"]
+                        },
+                        "text": "The state rules restrict separate monthly assistance. Ask the Tehsildar to check whether the existing payment is a coordinated share, a transition, or a separate benefit that prevents sanction.",
+                        "source_ids": ["gr_2019_ignoaps"]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "kind": "review",
+                "condition": {
+                  "kind": "all",
+                  "rules": [
+                    {
+                      "kind": "number",
+                      "field": "age",
+                      "operator": "gte",
+                      "value": 60,
+                      "text": "Age at least 60 under the national rules.",
+                      "source_ids": ["nsap_guidelines", "nsap_2026"]
+                    },
+                    {
+                      "kind": "number",
+                      "field": "age",
+                      "operator": "lt",
+                      "value": 65,
+                      "text": "Below the age published for the Maharashtra route.",
+                      "source_ids": ["ignoaps_page", "gr_2019_ignoaps"]
+                    }
+                  ]
+                },
+                "text": "National guidance starts at 60 while Maharashtra lists 65. Confirm enrolment and any state top-up for ages 60–64 with the local office.",
+                "source_ids": ["nsap_guidelines", "nsap_2026", "ignoaps_page", "gr_2019_ignoaps"]
+              }
+            ]
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "monthly_inr": 200,
+          "component": "central_share",
+          "text": "Central monthly share for nationally eligible recipients aged 60–79.",
+          "source_ids": ["nsap_guidelines", "nsap_2026"]
+        },
+        {
+          "monthly_inr": 500,
+          "component": "central_share",
+          "text": "Central monthly share for eligible recipients aged 80 or older.",
+          "source_ids": ["nsap_guidelines", "nsap_2026"]
+        },
+        {
+          "monthly_inr": 1300,
+          "component": "state_top_up",
+          "text": "Maharashtra monthly Shravan Bal top-up for eligible recipients aged 65–79.",
+          "source_ids": ["ignoaps_page", "gr_2023"],
+          "effective_from": "2023-07-05"
+        },
+        {
+          "monthly_inr": 1000,
+          "component": "state_top_up",
+          "text": "Maharashtra monthly Shravan Bal top-up for eligible recipients aged 80 or older.",
+          "source_ids": ["ignoaps_page", "gr_2023"],
+          "effective_from": "2023-07-05"
+        },
+        {
+          "monthly_inr": 1500,
+          "component": "combined_total",
+          "text": "Standard coordinated Maharashtra total for eligible recipients 65 or older. This already includes both shares.",
+          "source_ids": ["ignoaps_page", "gr_2023"],
+          "effective_from": "2023-07-05"
+        },
+        {
+          "monthly_inr": 2500,
+          "component": "total",
+          "text": "Monthly amount for eligible disability beneficiaries covered by the September 2025 resolution, subject to official sanction. This is the revised amount.",
+          "source_ids": ["gr_2025_disability"],
+          "effective_from": "2025-10-01"
+        }
+      ],
+      "required_documents": [
+        {
+          "name": "Prescribed application form",
+          "guidance": "Ask for the current Special Assistance application form at the receiving office.",
+          "source_ids": ["gr_2019_form"]
+        },
+        {
+          "name": "Proof of age",
+          "guidance": "Use an accepted option such as a certified birth-register extract, school-leaving certificate, or an age entry from a ration card or electoral roll. If no accepted record is available, ask about proof from a government medical officer.",
+          "source_ids": ["gr_2021"]
+        },
+        {
+          "name": "Residence certificate",
+          "guidance": "The Maharashtra resolution lists an official residence certificate, for example from the Gram Sevak or Talathi.",
+          "source_ids": ["gr_2019_ignoaps"]
+        },
+        {
+          "name": "Aadhaar card copy for the official form",
+          "guidance": "The published government form asks for a copy. Confirm the current instructions with the receiving office and share it only through its official process.",
+          "source_ids": ["gr_2019_form"]
+        },
+        {
+          "name": "Certified BPL-list extract",
+          "guidance": "Use the certified household entry as evidence of BPL status.",
+          "source_ids": ["gr_2019_ignoaps"]
+        },
+        {
+          "name": "Unique Disability ID (UDID) card",
+          "guidance": "For the disability route, ask the Tehsildar about the UDID registration requirement. The September 2026 extension applies only to specified pre-April 2026 beneficiaries.",
+          "categories": ["disability"],
+          "source_ids": ["gr_2026_udid"]
+        },
+        {
+          "name": "Self-declaration and ration card",
+          "guidance": "Wardha lists these in its local checklist.",
+          "district": "wardha",
+          "source_ids": ["wardha_ignoaps"]
+        }
+      ],
+      "suggested_documents": [
+        {
+          "name": "Existing pension sanction letter",
+          "guidance": "If you receive a pension or government top-up, bring the sanction details to the office to clarify the combined payment."
+        }
+      ],
+      "application_steps": [
+        {
+          "text": "Contact the Collector’s office, Talathi office or the Tehsildar’s Special Assistance branch to apply.",
+          "source_ids": ["ignoaps_page"]
+        },
+        {
+          "text": "Use the prescribed form and submit it at a Tehsil, Talathi or Gram Panchayat office. Request the receipt for the submitted application.",
+          "source_ids": ["gr_2019_form", "gr_2021"]
+        },
+        {
+          "text": "For a disability-category application, contact the Tehsildar’s Special Assistance branch or district Collector on the local route and UDID registration.",
+          "source_ids": ["circular_2026_disability"]
+        }
+      ],
+      "portals": [
+        {
+          "url": "https://nsap.nic.in/",
+          "live_access_verified": false,
+          "text": "National Social Assistance Programme information and management portal listed by SJSA.",
+          "source_ids": ["portal_directory"]
+        },
+        {
+          "url": "https://sas.mahait.org/",
+          "live_access_verified": true,
+          "text": "The department’s Special Assistance portal redirects to the public MahaDBT homepage. The state uses DBT for payments.",
+          "source_ids": ["portal_directory", "gr_2025_dbt", "mahadbt_landing"]
+        }
+      ],
+      "limitations": [
+        {
+          "status": "conflicting",
+          "text": "Nationwide age 60 and Maharashtra age 65 differ. Local handling of otherwise qualifying ages 60–64 and any Maharashtra top-up are unverified.",
+          "source_ids": ["nsap_guidelines", "nsap_2026", "ignoaps_page", "gr_2019_ignoaps"]
+        },
+        {
+          "status": "scope_note",
+          "text": "Ahilyanagar lists a 15-year residence condition that the statewide IGNOAPS appendix does not specify. The screening leaves any district-specific residency decision to the office.",
+          "source_ids": ["ahilyanagar", "gr_2019_ignoaps"]
+        },
+        {
+          "status": "scope_note",
+          "text": "The older ₹1,500 figures on the scheme pages are superseded for eligible disability beneficiaries by the September 2025 resolution, effective October 2025.",
+          "source_ids": ["gr_2023", "gr_2025_disability"]
+        },
+        {
+          "status": "scope_note",
+          "text": "From April 2026 the Disability Empowerment Department administers the disability cases covered by the transfer. The May circular retains local delivery through the Collector and Tehsildar while arrangements are made. The UDID extension to 31 December 2026 covers only specified beneficiaries already receiving the disability-category grant before April 2026.",
+          "source_ids": ["circular_2026_disability", "gr_2026_udid"]
+        },
+        {
+          "status": "unverified",
+          "text": "Direct access to the national NSAP portal and scheme-specific public self-submission remain unverified. Use the listed local office for application guidance.",
+          "source_ids": ["portal_directory", "mahadbt_landing"]
+        }
+      ],
+      "related_schemes": [
+        {
+          "scheme_id": "shravan_bal",
+          "text": "Shravan Bal can provide the Maharashtra top-up to IGNOAPS. A coordinated payment uses central and state shares within a single total. Check the sanctioned payment with the Tehsildar before relying on any amounts.",
+          "source_ids": ["ignoaps_page", "gr_2019_shravan", "gr_2023"]
+        },
+        {
+          "scheme_id": "sanjay_gandhi",
+          "text": "At age 65, existing Sanjay Gandhi beneficiaries may move to an old-age scheme subject to its eligibility criteria. The government office assesses the transition.",
+          "source_ids": ["gr_2019_sanjay", "gr_2019_ignoaps"]
+        }
+      ],
+      "verified_on": "2026-11-27"
+    },
+    {
+      "id": "sanjay_gandhi",
+      "localization": {
+        "names": {
+          "en": "Sanjay Gandhi Niradhar Anudan Yojana",
+          "hi": "संजय गांधी निराधार अनुदान योजना",
+          "mr": "संजय गांधी निराधार अनुदान योजना"
+        },
+        "generated_languages": ["hi"],
+        "alternative_names": ["SGNAY", "Sanjay Gandhi Niradhar Grant Scheme"],
+        "search_keywords": ["destitute assistance", "disability grant", "widow grant", "निराधार अनुदान", "विधवा सहाय्य", "दिव्यांग"]
+      },
+      "description": {
+        "text": "Maharashtra financial assistance for eligible people in specified vulnerable circumstances.",
+        "source_ids": ["sanjay_page", "gr_2019_sanjay"]
+      },
+      "state": "Maharashtra",
+      "geographical_scope": {
+        "text": "Maharashtra, including rural and urban applicants.",
+        "source_ids": ["sanjay_page", "gr_2019_sanjay"]
+      },
+      "target_beneficiaries": [
+        {
+          "text": "Published groups include destitute adults and widows, certain children through guardians, people with disabilities or severe livelihood-limiting illness, women in specified vulnerable circumstances, and other groups listed in Appendix 1.",
+          "source_ids": ["sanjay_page", "gr_2019_sanjay"]
+        },
+        {
+          "text": "For unmarried women the appendix specifies age 35 or older and lack of support. It also lists qualifying low-alimony and abandonment cases and certain families of farmers who died by suicide.",
+          "source_ids": ["gr_2019_sanjay"]
+        }
+      ],
+      "eligibility_criteria": [
+        {
+          "text": "Under 65 in Appendix 1. The department's adult route starts at 18, while eligible children may be represented by a guardian.",
+          "source_ids": ["sanjay_page", "gr_2019_sanjay"]
+        },
+        {
+          "text": "A qualifying beneficiary category and BPL listing or annual household income up to ₹21,000. The 2019 appendix sets up to ₹50,000 and at least 40% certified disability for the specified disability categories.",
+          "source_ids": ["gr_2019_sanjay", "sanjay_page", "gr_2026_udid"]
+        },
+        {
+          "text": "Use annual household income for the means test. The 2023 revision directs officials to consider income from a beneficiary’s employed child and removes the former child-age condition.",
+          "source_ids": ["gr_2019_form", "gr_2023"]
+        },
+        {
+          "text": "Ordinarily 15 years of Maharashtra residence. Widow residency exceptions and certain children's applications require case-specific verification.",
+          "source_ids": ["gr_2019_sanjay", "gr_2021"]
+        },
+        {
+          "text": "Separate regular monthly assistance can restrict entitlement. At age 65 an existing beneficiary can be considered for an old-age scheme.",
+          "source_ids": ["gr_2019_sanjay"]
+        }
+      ],
+      "eligibility_rule": {
+        "kind": "all",
+        "rules": [
+          {
+            "kind": "number",
+            "field": "age",
+            "operator": "lt",
+            "value": 65,
+            "text": "Age under 65 under the state resolution.",
+            "source_ids": ["gr_2019_sanjay"]
+          },
+          {
+            "kind": "any",
+            "rules": [
+              {
+                "kind": "all",
+                "rules": [
+                  {
+                    "kind": "category",
+                    "categories": ["destitute_adult"],
+                    "text": "Destitute adult category.",
+                    "source_ids": ["sanjay_page", "gr_2019_sanjay"]
+                  },
+                  {
+                    "kind": "number",
+                    "field": "age",
+                    "operator": "gte",
+                    "value": 18,
+                    "text": "At least 18 for the adult route.",
+                    "source_ids": ["sanjay_page"]
+                  }
+                ]
+              },
+              {
+                "kind": "all",
+                "rules": [
+                  {
+                    "kind": "category",
+                    "categories": ["orphaned_child"],
+                    "text": "Orphaned-child category through a guardian.",
+                    "source_ids": ["gr_2019_sanjay"]
+                  },
+                  {
+                    "kind": "number",
+                    "field": "age",
+                    "operator": "lt",
+                    "value": 18,
+                    "text": "Under 18 for the child route.",
+                    "source_ids": ["gr_2019_sanjay"]
+                  }
+                ]
+              },
+              {
+                "kind": "all",
+                "rules": [
+                  {
+                    "kind": "category",
+                    "categories": ["disability"],
+                    "text": "Disability beneficiary category.",
+                    "source_ids": ["gr_2019_sanjay"]
+                  },
+                  {
+                    "kind": "number",
+                    "field": "disability_percent",
+                    "operator": "gte",
+                    "value": 40,
+                    "text": "At least 40% disability for the categories specified in Appendix 1.",
+                    "source_ids": ["gr_2019_sanjay"]
+                  }
+                ]
+              },
+              {
+                "kind": "all",
+                "rules": [
+                  {
+                    "kind": "category",
+                    "categories": ["unmarried_woman"],
+                    "text": "Unmarried woman without support.",
+                    "source_ids": ["gr_2019_sanjay"]
+                  },
+                  {
+                    "kind": "number",
+                    "field": "age",
+                    "operator": "gte",
+                    "value": 35,
+                    "text": "At least 35 under Appendix 1.",
+                    "source_ids": ["gr_2019_sanjay"]
+                  }
+                ]
+              },
+              {
+                "kind": "category",
+                "categories": ["severe_illness", "destitute_widow", "divorce_in_progress", "divorced_without_alimony", "divorced_with_low_alimony", "abandoned_woman", "woman_survivor_of_abuse", "woman_rescued_from_prostitution", "transgender", "devadasi", "wife_of_serving_prisoner", "sickle_cell_disease"],
+                "text": "An applicable category defined in the department guidance or Appendix 1.",
+                "source_ids": ["gr_2019_sanjay", "sanjay_page"]
+              },
+              {
+                "kind": "review",
+                "condition": {
+                  "kind": "category",
+                  "categories": ["family_of_farmer_who_died_by_suicide"],
+                  "text": "Family of a farmer who died by suicide.",
+                  "source_ids": ["gr_2019_sanjay"]
+                },
+                "text": "Appendix 1 describes support for a qualifying family in this category. Confirm the applicable family and income conditions with the office.",
+                "source_ids": ["gr_2019_sanjay"]
+              }
+            ]
+          },
+          {
+            "kind": "any",
+            "rules": [
+              {
+                "kind": "flag",
+                "field": "is_bpl",
+                "value": true,
+                "text": "Household is on the official BPL list.",
+                "source_ids": ["sanjay_page", "gr_2019_sanjay"]
+              },
+              {
+                "kind": "number",
+                "field": "annual_income_inr",
+                "operator": "lte",
+                "value": 21000,
+                "text": "Annual household income at most ₹21,000.",
+                "source_ids": ["sanjay_page", "gr_2019_sanjay"]
+              },
+              {
+                "kind": "all",
+                "rules": [
+                  {
+                    "kind": "number",
+                    "field": "annual_income_inr",
+                    "operator": "lte",
+                    "value": 50000,
+                    "text": "Annual household income at most ₹50,000 for the disability route.",
+                    "source_ids": ["gr_2019_sanjay"]
+                  },
+                  {
+                    "kind": "category",
+                    "categories": ["disability"],
+                    "text": "Disability beneficiary category.",
+                    "source_ids": ["gr_2019_sanjay"]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "kind": "any",
+            "rules": [
+              {
+                "kind": "number",
+                "field": "maharashtra_residency_years",
+                "operator": "gte",
+                "value": 15,
+                "text": "At least 15 completed years of Maharashtra residence.",
+                "source_ids": ["gr_2019_sanjay"]
+              },
+              {
+                "kind": "review",
+                "condition": {
+                  "kind": "all",
+                  "rules": [
+                    {
+                      "kind": "number",
+                      "field": "maharashtra_residency_years",
+                      "operator": "lt",
+                      "value": 15,
+                      "text": "Fewer than 15 years of Maharashtra residence.",
+                      "source_ids": ["gr_2019_sanjay"]
+                    },
+                    {
+                      "kind": "category",
+                      "categories": ["destitute_widow"],
+                      "text": "Widow residency exception may apply.",
+                      "source_ids": ["gr_2021"]
+                    }
+                  ]
+                },
+                "text": "The 2021 amendment permits a residency exception for widows who moved from another state after marriage if their spouse met the 15-year requirement. Ask the office to confirm this case.",
+                "source_ids": ["gr_2021", "gr_2019_sanjay"]
+              },
+              {
+                "kind": "review",
+                "condition": {
+                  "kind": "all",
+                  "rules": [
+                    {
+                      "kind": "number",
+                      "field": "age",
+                      "operator": "lt",
+                      "value": 15,
+                      "text": "Child under 15.",
+                      "source_ids": ["gr_2019_sanjay"]
+                    },
+                    {
+                      "kind": "category",
+                      "categories": ["orphaned_child", "disability", "severe_illness", "sickle_cell_disease"],
+                      "text": "Child in a category covered through a guardian.",
+                      "source_ids": ["gr_2019_sanjay"]
+                    }
+                  ]
+                },
+                "text": "The 2019 resolution covers certain children through a guardian and also states a 15-year residence rule. The office should confirm how the residence rule applies to this child.",
+                "source_ids": ["gr_2019_sanjay"]
+              }
+            ]
+          },
+          {
+            "kind": "any",
+            "rules": [
+              {
+                "kind": "flag",
+                "field": "has_other_monthly_government_benefit",
+                "value": false,
+                "text": "Applicant reports no separate regular monthly government assistance.",
+                "source_ids": ["gr_2019_sanjay"]
+              },
+              {
+                "kind": "review",
+                "condition": {
+                  "kind": "flag",
+                  "field": "has_other_monthly_government_benefit",
+                  "value": true,
+                  "text": "Applicant reports existing monthly assistance.",
+                  "source_ids": ["gr_2019_sanjay"]
+                },
+                "text": "The state rules restrict separate monthly assistance. Ask the Tehsildar to check whether the existing payment is a coordinated share, a transition, or a separate benefit that prevents sanction.",
+                "source_ids": ["gr_2019_sanjay"]
+              }
+            ]
+          }
+        ]
+      },
+      "benefits": [
+        {
+          "monthly_inr": 1500,
+          "component": "state_scheme",
+          "text": "Standard monthly assistance on the state-only route. A coordinated case can include a state top-up as part of the total payment.",
+          "source_ids": ["sanjay_page", "gr_2023", "gr_2019_sanjay"],
+          "effective_from": "2023-07-05"
+        },
+        {
+          "monthly_inr": 2500,
+          "component": "total",
+          "text": "Monthly amount for eligible disability beneficiaries covered by the September 2025 resolution, subject to official sanction. This is the revised amount.",
+          "source_ids": ["gr_2025_disability"],
+          "effective_from": "2025-10-01"
+        }
+      ],
+      "required_documents": [
+        {
+          "name": "Prescribed application form",
+          "guidance": "Ask for the current Special Assistance application form at the receiving office.",
+          "source_ids": ["gr_2019_form"]
+        },
+        {
+          "name": "Proof of age",
+          "guidance": "Use an accepted option such as a certified birth-register extract, school-leaving certificate, or an age entry from a ration card or electoral roll. If no accepted record is available, ask about proof from a government medical officer.",
+          "source_ids": ["gr_2021"]
+        },
+        {
+          "name": "Residence certificate",
+          "guidance": "The Maharashtra resolution lists an official residence certificate, for example from the Gram Sevak or Talathi.",
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Aadhaar card copy for the official form",
+          "guidance": "The published government form asks for a copy. Confirm the current instructions with the receiving office and share it only through its official process.",
+          "source_ids": ["gr_2019_form"]
+        },
+        {
+          "name": "Certified BPL-list extract",
+          "guidance": "Use the certified household entry as evidence of BPL status.",
+          "route": "bpl",
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Household income certificate",
+          "guidance": "For the income route, ask the Tehsildar or Sub-Divisional Officer for the required certificate.",
+          "route": "income",
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Unique Disability ID (UDID) card",
+          "guidance": "For the disability route, ask the Tehsildar about the UDID registration requirement. The September 2026 extension applies only to specified pre-April 2026 beneficiaries.",
+          "categories": ["disability"],
+          "source_ids": ["gr_2026_udid"]
+        },
+        {
+          "name": "Orphan status evidence",
+          "guidance": "Ask the office about the prescribed orphan-status certificate and guardian application.",
+          "categories": ["orphaned_child"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Spouse’s death-register extract",
+          "guidance": "Use the official extract from the local body for the widow category.",
+          "categories": ["destitute_widow"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Illness or incapacity certificate",
+          "guidance": "Ask the district Civil Surgeon or government hospital’s medical superintendent about official proof.",
+          "categories": ["severe_illness", "sickle_cell_disease"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Court filing and separation evidence",
+          "guidance": "For a divorce in progress, the appendix asks for a copy of the filing and local certification of separation.",
+          "categories": ["divorce_in_progress"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Divorce and alimony evidence",
+          "guidance": "Use the relevant official decision and evidence of alimony. Ask the receiving office which alternative is accepted for your case.",
+          "categories": ["divorced_without_alimony", "divorced_with_low_alimony"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Local separation certificate",
+          "guidance": "For abandonment, ask the Talathi or other designated local officer about the prescribed certification.",
+          "categories": ["abandoned_woman"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Evidence for the abuse-survivor route",
+          "guidance": "The appendix refers to certificates from designated authorities. Ask the Special Assistance office privately about the applicable evidence.",
+          "categories": ["woman_survivor_of_abuse"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Women and Child Development certification",
+          "guidance": "The appendix lists official certification for this category, including confirmation about other regular scheme assistance.",
+          "categories": ["woman_rescued_from_prostitution"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Undertaking for the unmarried-woman route",
+          "guidance": "The appendix calls for an undertaking to ask the office to end this benefit if the beneficiary marries.",
+          "categories": ["unmarried_woman"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Certificate for the transgender beneficiary route",
+          "guidance": "Appendix 1 lists certification from a competent medical officer. Confirm the currently accepted proof with the receiving office.",
+          "categories": ["transgender"],
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "name": "Self-declaration and ration card",
+          "guidance": "Wardha lists these in its local checklist.",
+          "district": "wardha",
+          "source_ids": ["wardha_sanjay"]
+        }
+      ],
+      "suggested_documents": [
+        {
+          "name": "Existing pension sanction letter",
+          "guidance": "If you already receive assistance, bring the sanction details to the office to check overlap."
+        },
+        {
+          "name": "Current disability certificate",
+          "guidance": "Ask how the office verifies the disability percentage and which current certificate it accepts.",
+          "categories": ["disability"]
+        }
+      ],
+      "application_steps": [
+        {
+          "text": "Contact the Collector’s office, Talathi office or the Tehsildar’s Special Assistance branch to apply.",
+          "source_ids": ["sanjay_page"]
+        },
+        {
+          "text": "Use the prescribed form and submit it at a Tehsil, Talathi or Gram Panchayat office. Request the receipt for the submitted application.",
+          "source_ids": ["gr_2019_form", "gr_2021"]
+        },
+        {
+          "text": "For a disability-category application, contact the Tehsildar’s Special Assistance branch or district Collector on the local route and UDID registration.",
+          "source_ids": ["circular_2026_disability"]
+        }
+      ],
+      "portals": [
+        {
+          "url": "https://sas.mahait.org/",
+          "live_access_verified": true,
+          "text": "The department’s Special Assistance portal redirects to the public MahaDBT homepage. The state uses DBT for payments.",
+          "source_ids": ["portal_directory", "gr_2025_dbt", "mahadbt_landing"]
+        }
+      ],
+      "limitations": [
+        {
+          "status": "conflicting",
+          "text": "The English scheme summary describes destitute adults as aged 18 to 65 and unmarried women as over 35. This screen uses the explicit 2019 eligibility appendix, under 65 and at least 35 for an unmarried woman without support. The Marathi department page also uses under 65 for destitute adults.",
+          "source_ids": ["sanjay_page", "gr_2019_sanjay", "sanjay_marathi"]
+        },
+        {
+          "status": "scope_note",
+          "text": "Category selection asserts only the applicable route. The office verifies legal and medical definitions, qualifying records, guardian status and any additional case-specific conditions.",
+          "source_ids": ["gr_2019_sanjay"]
+        },
+        {
+          "status": "scope_note",
+          "text": "The older ₹1,500 figures on the scheme pages are superseded for eligible disability beneficiaries by the September 2025 resolution, effective October 2025.",
+          "source_ids": ["gr_2023", "gr_2025_disability"]
+        },
+        {
+          "status": "scope_note",
+          "text": "From April 2026 the Disability Empowerment Department administers the disability cases covered by the transfer. The May circular retains local delivery through the Collector and Tehsildar while arrangements are made. The UDID extension to 31 December 2026 covers only specified beneficiaries already receiving the disability-category grant before April 2026.",
+          "source_ids": ["circular_2026_disability", "gr_2026_udid"]
+        },
+        {
+          "status": "unverified",
+          "text": "Scheme-specific public self-submission through MahaDBT remains unverified. Use the listed local office for application guidance.",
+          "source_ids": ["portal_directory", "mahadbt_landing"]
+        }
+      ],
+      "related_schemes": [
+        {
+          "scheme_id": "shravan_bal",
+          "text": "At age 65, existing Sanjay Gandhi beneficiaries may move to an old-age scheme subject to its eligibility criteria. The government office assesses the transition.",
+          "source_ids": ["gr_2019_sanjay", "gr_2019_shravan"]
+        },
+        {
+          "scheme_id": "ignoaps",
+          "text": "At age 65, existing Sanjay Gandhi beneficiaries may move to an old-age scheme subject to its eligibility criteria. The government office assesses the transition.",
+          "source_ids": ["gr_2019_sanjay", "gr_2019_ignoaps"]
+        }
+      ],
+      "verified_on": "2026-11-27"
+    }
+  ]
+}

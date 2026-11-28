@@ -1,0 +1,150 @@
+# NagrikSaathi milestone plan
+
+M0 through M6 passed their technical acceptance checks. M7 production deployment and M8 submission preparation are approved under feature freeze. Physical microphone, human listening, physical mobile and manual screen-reader verification remain pending.
+
+| Milestone | Scope | Depends on | Acceptance criteria | Status |
+| --- | --- | --- | --- | --- |
+| M0 | Project initialization | Local Git, Node.js, npm, uv and Python 3.12 | Git, project guidance, environment examples and run instructions exist. Backend health returns HTTP 200. The frontend reflects its live connection. Pytest, type checking and production build pass. | PASS |
+| M1 | Scheme knowledge base, eligibility and checklists | M0 and official Maharashtra and central government sources | Three source-cited records validate at startup. Four scheme, eligibility and checklist endpoints work. Deterministic assessments handle missing facts, boundaries and source conflicts. Backend tests pass and M0 health remains available. | PASS |
+| M2 | Scheme retrieval and text conversation | M1 and Cloudflare Workers AI access for live inference | LangGraph remembers applicant context, retrieves verified sources and reuses M1 services. Marathi, Hindi, English and mixed-language chat return speech-ready responses and degrade gracefully. | PASS locally and live |
+| M3 | Browser voice pipeline | M2 and Sarvam Saaras and Bulbul access | Users can record speech, review or edit the transcript, submit it through the conversation API, and hear the reply. Marathi, Hindi, English and code-mixed speech work with a text fallback. | PASS locally and with live providers. Consented physical-mic and listening check pending. |
+| M4 | Accessible, multilingual voice-first redesign | M3 | Deliver the responsive production interface, consented voice and text journeys, structured scheme and checklist views, and local and live-provider browser verification with inspected screenshots. | PASS |
+| M5 | End-to-end integration and voice reliability | M4 | Multilingual journeys work with deterministic eligibility, isolated sessions, recoverable speech and accessible alternatives. | PASS for automated and synthetic browser acceptance. Manual checks pending. |
+| M6 | Release readiness and regression verification | M5 | Tests, production browser journeys, accessibility, privacy checks and the Linux container pass. Record remaining manual and hosted checks. | PASS for local release verification. Ready for M7 review. |
+| M7 | Production deployment | M6, GitHub, Render, Vercel and runtime provider secrets | Verify public HTTPS, exact-origin CORS, deployed FFmpeg, live providers, ingress safeguards and a production Chrome voice journey. | In progress |
+| M8 | Hackathon submission preparation | M7 and final regression | README, diagrams, project description, demo script, submission checklist, production screenshots, verified URLs and passing automated checks. | In progress |
+
+## M0 verification
+
+- Verified on Windows with PowerShell 7.6.9, Git 2.47.0.windows.1, Node.js 22.19.0, npm 11.6.2, uv 0.13.1 and Python 3.12.15.
+- `uv run --locked python -m pytest` passed with 1 test. `npm.cmd run typecheck` and `npm.cmd run build` passed.
+- The local FastAPI server returned HTTP 200 and `{"status":"ok"}`. CORS allowed the configured frontend origin and omitted the allow-origin header for an unlisted origin.
+- Chrome displayed **Backend connected.** after a successful live cross-origin request and **Backend unavailable.** when the health request was blocked in the browser.
+- Git ignored the local environment files and sample private-key paths. Both environment examples and dependency lockfiles are visible to Git.
+
+## M1 verification
+
+- Verified the three Maharashtra SJSA scheme pages, the national NSAP guidance, relevant district guidance and Maharashtra orders dated 2019, 2021, 2023, 2025 and 2026 on 27 November 2026. The Ahilyanagar index labels one linked order as 2022, while the signed PDF is dated 5 July 2023. The catalog cites the signed date.
+- The backend validates three JSON scheme records, including references, at startup. The eligibility engine uses deterministic rules and evidence. Checklists use the scheme, BPL route, beneficiary category and available district guidance.
+- The catalog records the two published IGNOAPS age thresholds, the exact ₹21,000 Shravan Bal income discrepancy and the category-specific 2025 disability rate. It also records the 2026 disability delivery and UDID changes. The state portal redirected to MahaDBT. Public self-submission and direct NSAP portal access remain unverified.
+- `uv run --locked python -m pytest` passed with 61 tests. Live HTTP checks passed for the four M1 endpoints, M0 health, OpenAPI and POST CORS preflight.
+- M0 frontend type checking and production build passed. Chrome showed the existing landing page connected after a live HTTP 200 from the M1 backend.
+
+## M2 verification
+
+- Added conversation creation, chat and deletion. The LangGraph validates input, classifies intent and extracts applicant facts, retrieves scheme records, invokes M1 eligibility and checklist services when applicable, assembles speech and details from verified records, and validates the final response. Reset clears memory. Switching applicants clears the previous applicant’s facts.
+- Verified LangChain FAISS ranking and disk reuse with mocked BGE-M3 responses. The cache fingerprint includes the validated knowledge base, document format and embedding model. Local exact-name and keyword matching covers provider or index failures. Model responses are limited to classification and approved wording choices.
+- Ran three journeys against a local Uvicorn server. A six-turn Marathi conversation reached `potentially_eligible` and generated an IGNOAPS checklist. A three-turn Hinglish conversation selected IGNOAPS and received application guidance and a checklist in Hindi. A six-turn English conversation returned `requires_manual_verification` at age 62, accepted a correction to 68 and returned `potentially_eligible` after one follow-up. All used `degraded` mode. Health, scheme listing, OpenAPI and DELETE CORS preflight passed over HTTP.
+- `uv run --locked --offline python -m pytest` passed on Windows with 83 tests, including all 61 pre-existing tests and 22 M2 tests. Frontend `npm.cmd run typecheck` and `npm.cmd run build` passed. `uv lock --check --offline` passed.
+- Cloudflare smoke test on 27 November 2026 reported `BLOCKED`. The backend process and local environment file supplied no Cloudflare account ID or API token. No live embedding or text inference request was sent. The provider contracts and retry behavior were exercised with mocked HTTP responses.
+- On 28 November 2026 the existing Cloudflare smoke test passed with credentials loaded from the ignored backend environment file. `@cf/openai/gpt-oss-120b` returned a validated Marathi scheme-discovery classification and `@cf/baai/bge-m3` returned two 1,024-dimensional embeddings.
+- Live Uvicorn HTTP journeys completed in Marathi (6 turns), Hindi/Hinglish (3) and English (7). All 16 turns returned `ok` with live embedding retrieval. GPT-OSS was called on turns that needed wording selection. The 12-document FAISS index was persisted and restored. Marathi eligibility and checklist matched M1, Hindi covered application steps and a checklist, and English reproduced the age-62 source conflict and matched M1 after correcting age to 68. The English benefit matched the catalog and returned citations matched its official source records. Chat latency including the first index build ranged from 0.17 to 4.62 seconds.
+- Sessions are temporary and process-local. Free-form conversation and personal-data detection are heuristic. The installed `langchain-community` release emits a deprecation notice, and the locked FAISS integration passed on Windows.
+
+## M3 verification
+
+- Added voice status, transcription and synthesis endpoints. FFmpeg validates and normalizes audio in memory. The default limit is 25 seconds and 2 MiB per upload. Sarvam calls use timeouts, bounded retries, rate and concurrency limits. Synthesis requires the latest reply reference for the same conversation and uses its validated speech field. The browser asks for consent, releases microphone tracks, and waits for a reviewed transcript before calling the existing chat endpoint.
+- Live HTTP tests on 28 November 2026 used `saaras:v4` in `codemix` with automatic language detection and `bulbul:v3` with `priya` in Marathi, Hindi and Indian English. All five non-sensitive test inputs were synthesized fixtures. Both speech endpoints succeeded and all five chat turns returned `ok`. Sarvam detected `mr-IN` for Marathi and Marathi-English, `hi-IN` for Hindi and Hinglish, and `en-IN` for English.
+- Marathi captured age 68. Marathi-English preserved the English phrase and annual income ₹20,000. The Hindi and Hinglish journeys correctly asked which scheme the citizen wanted to apply for. English returned the verified Indira Gandhi benefit. Re-transcribing the generated Marathi, Hindi and English replies recovered scheme names and the English ₹1,500 monthly amount. This was an automated intelligibility check.
+
+| Live API input | STT | Chat | TTS | Total |
+| --- | ---: | ---: | ---: | ---: |
+| Marathi | 0.81 s | 0.89 s | 4.09 s | 5.80 s |
+| Hindi | 0.41 s | 0.16 s | 3.50 s | 4.07 s |
+| Hinglish | 0.35 s | 0.22 s | 3.57 s | 4.14 s |
+| Marathi-English | 0.35 s | 0.23 s | 3.92 s | 4.50 s |
+| English | 0.45 s | 1.69 s | 3.62 s | 5.76 s |
+
+- The API totals measure upload through receipt of the spoken WAV and exclude recording and user review. A production Chrome run captured a synthetic Hinglish microphone sample as WebM/Opus. The app checked consent, released the track, displayed the editable transcript and sent it only after confirmation. It played the Hindi reply, stopped playback, and replayed from the same audio object after one synthesis request. The browser recorded 1.13 s STT, 0.42 s chat and 3.91 s TTS, with 9.39 s from recording start to playback.
+- A manual check still requires someone to grant physical microphone access, record a non-sensitive phrase and listen to the spoken reply. Chrome used a synthetic microphone and automatically granted the browser permission prompt. No actual user recording was collected.
+- On Windows, `uv run --locked --offline python -m pytest` passed all 108 tests, including the original 83 and 25 voice cases. Five Vitest lifecycle tests passed, along with TypeScript checking and the production build. FFmpeg decoded WAV, WebM/Opus, Ogg/Opus and fragmented MP4/AAC across the automated tests and browser run.
+- `uv lock --check --offline` and a clean `npm ci` passed. Git ignored both local environment files and exposed the examples. The configured backend credentials were absent from the production JavaScript bundle.
+
+## M4 verification
+
+- Replaced the prototype layout with a forest-green, voice-first interface. The app uses Lucide icons, locally bundled Noto Sans fonts and native controls. English, Marathi and Hindi cover navigation, instructions, status messages, errors, microphone consent and accessibility labels. The language selection controls the reply even when input mixes languages. Bundled spoken instructions are available in all three languages.
+- Scheme cards use the existing conversation and scheme APIs. They show source dates, verified benefits, eligibility labels, missing information and application steps. Detailed evidence retains the catalog’s English wording with a language notice in Marathi and Hindi. The checklist distinguishes required and suggested documents, tracks readiness in conversation memory, and provides browser printing and official links.
+- On 28 November 2026, production Chrome captured a synthetic Hinglish phrase as WebM/Opus. It stopped the guide before recording, released the microphone track before review, and waited for confirmation of the corrected transcript before sending chat. Live Sarvam STT took 1.47 s, provider-backed Cloudflare chat took 1.73 s, and live Sarvam TTS took 3.66 s. Recording start through decoded Hindi playback took 12.07 s. The stop control paused audio, and replay reused the cached WAV after one synthesis request.
+- Continued in English to an IGNOAPS preliminary assessment. The app showed missing information and then **May be eligible** after the relevant answers. A personalized checklist advanced from 0 to 1 of 5 required items, retained that progress after collapsing and reopening, produced a checklist-only Chrome print PDF, and opened a government source in a new tab. The reset sent a successful DELETE and cleared visible conversation and checklist state. The discovery suggestion fetched real scheme cards, and expanding a card showed verified benefits and application steps.
+- Chrome denied microphone access in a separate browser context and still completed the text fallback. In a separate backend with both providers disabled, Marathi discovery returned real local guidance, marked the reply as degraded and indicated that voice recording was unavailable.
+- Checked desktop at 1440 × 900, tablet at 768 × 1024, and mobile at 390 × 844 and 320 × 740. Checked Devanagari rendering, keyboard focus, settings and Escape, larger text, reduced motion, transcript review focus and 48 CSS pixel primary targets. Axe reported zero tagged WCAG 2.1 A/AA violations on the desktop and mobile welcome screens, the mobile voice reply, and the desktop eligibility and checklist flow.
+- All 108 backend tests passed. A clean `npm ci`, all 10 Vitest tests, TypeScript checking, the production build and the offline uv lock check passed. Vitest ran the 5 existing lifecycle tests and 5 new UI tests. Git ignored the local environment files, and configured provider credentials were absent from the production HTML and JavaScript.
+- Captured and visually inspected the production screenshots. [Desktop welcome](verification/m4/desktop-welcome.png) · [Desktop eligibility](verification/m4/desktop-eligibility.png) · [Mobile welcome](verification/m4/mobile-welcome.png) · [Mobile voice reply](verification/m4/mobile-voice-reply.png) · [Mobile checklist](verification/m4/mobile-checklist.png)
+- Physical microphone recording and human listening are pending. The automated browser used a generated speech fixture and detected decoded playback. Screen reader behavior was not manually verified. No deployment was performed.
+
+## M5 and M6 release verification
+
+Verification on 28 November 2026 used a locally served production Vite build in Chrome, the FastAPI backend, short synthetic microphone inputs, and a separate backend with mocked speech for failure and isolation cases.
+
+### Findings and fixes
+
+| Severity | Finding and fix |
+| --- | --- |
+| High | Chat and session creation lacked rate and concurrency limits. Added per-client and process-wide budgets, a 16 KiB cap and an upload deadline for JSON request bodies. |
+| High | A negated Maharashtra residence or an uncertain BPL answer could retain or record a positive fact. Clear the affected facts and ask the applicant to clarify before reassessing. |
+| Medium | Session deletion waited behind an active turn. Delete the session immediately and discard work against it once it finishes. |
+| Medium | A delayed audio control could interrupt a new request. Bind cancellation to the active synthesis and ignore results after reset. |
+| Medium | A failed startup voice probe left microphone controls unavailable until reload. Added a retry and localized recording, text and suggested-action guidance after two transcription failures. Browser request deadlines cover reading response bodies. |
+| Medium | Cloudflare retried rate-limited or timed-out requests. Stop those retries and skip query embeddings when a scheme and topic already identify one catalog entry. |
+| Medium | Linux packaging and FFmpeg were absent. Added a pinned Python and uv Docker build with locked runtime dependencies, a non-root user, FFmpeg and FFprobe, and explicit source copies that exclude local bytecode and credentials. |
+| Low | Starlette was used through FastAPI's dependency tree. Declared the existing runtime dependency directly. Recognize common Marathi forms of monthly income. |
+
+### Regression and privacy
+
+- Windows backend passed 121 pytest tests with FFmpeg and zero skips. The offline uv lock check resolved 68 packages. The LangChain community dependency reports a deprecation warning during FAISS import.
+- A clean `npm ci`, all 12 Vitest tests, TypeScript checking and the Vite production build passed.
+- The tests verified the three schemes' eligibility boundaries, source conflicts, benefit coordination, unknown schemes and out-of-state guidance. They checked sensitive transcript and message rejection, sanitized error responses, conversation expiry, request budgets, audio validation and synthesis authorization. Provider simulations covered authentication errors, 429, timeouts, invalid responses and service failures.
+- Git ignores real environment files and local verification artifacts. A value comparison against the three configured secrets found none in Git-visible files or production JavaScript, HTML and CSS. Application recordings and replay data stay temporary. Sarvam receives audio after consent for recognition. Disable access logging so the DELETE path does not emit conversation identifiers.
+- The application accepts unauthenticated requests. The limits are process-local. Confirm trusted ingress client addresses on Render before launch so users behind the proxy receive distinct per-client budgets.
+
+### Production browser journeys
+
+| Journey | Observed result |
+| --- | --- |
+| Marathi senior citizen | The bundled Marathi welcome played. Sarvam identified Marathi and returned the pension phrase with a code-mixed word. Reviewed and confirmed the transcript, answered the age, BPL, residency and existing-benefit questions, then received a preliminary IGNOAPS result. Verified the checklist controls, print PDF and official SJSA link on a follow-up run that reused the same answers through text to avoid repeating paid speech calls. |
+| Hindi/Hinglish | Captured a code-mixed question, confirmed the reviewed transcript, played a Hindi reply, completed the IGNOAPS prompts and requested official application steps. |
+| IGNOAPS source conflict | Age 62 with BPL returned manual verification and displayed the conflict in the UI. Correcting to 68 prompted the existing-benefit question, then returned a preliminary match. Both results matched the M1 endpoint. |
+| Marathi-English numbers | Live recognition returned age 68 and ₹2,000. The reviewed input retained both numbers. The assistant requested the income period and assessed the applicant only after annual income was confirmed. |
+| Conversation isolation | Two tabs retained separate applicant facts, scheme cards, checklist progress and audio. Reset deleted one conversation while a reply was pending. Its late reply did not populate the new conversation, and the other tab retained its state. |
+
+### Browser performance
+
+These are individual loopback browser observations with live providers. The total starts at recording and includes the recorded clip and transcript review. The first Marathi turn used discovery and the Hindi turn used the selected scheme's deterministic follow-up.
+
+| Voice turn | STT | Chat | TTS | Confirm to visible reply | Confirm to playback | Total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Marathi | 1.79 s | 1.56 s | 4.67 s | 1.63 s | 6.31 s | 12.44 s |
+| Hinglish with Hindi reply | 1.09 s | 0.01 s | 2.79 s | 0.11 s | 2.91 s | 9.07 s |
+
+Text appeared before audio in both runs. Stop and replay reused the downloaded WAV after one synthesis request per reply. Browser recovery checks also covered denied permission, cancel and reset, track cleanup, two transcription network failures, chat interruption during transcript review, and simulated autoplay restriction. The next action recovered without a reload.
+
+### Accessibility and layout
+
+- Axe found zero WCAG 2.1 A/AA tagged violations across five inspected states. These included the Marathi welcome and transcript review at 320 CSS pixels, the Hindi audio reply at 390 pixels, desktop eligibility and checklist, and the failure recovery view.
+- Chrome checked mobile, tablet and desktop widths down to 320 CSS pixels, including touch emulation with larger Marathi text. Keyboard-only navigation activated the skip link and reached the spoken welcome control with visible focus. Reduced motion, 48 CSS pixel microphone targets, textual eligibility labels and checklist-only printing passed. The inspected desktop and narrow Marathi screenshots showed readable Devanagari with no horizontal overflow, clipping or overlap in the audited views.
+
+### Linux image and deployment preparation
+
+- Built the locked Linux/amd64 image and started it credential-free as UID 10001. Python 3.12.15, FAISS 1.16.0, and FFmpeg and FFprobe 5.1.9 loaded. The health endpoint was ready on the overridden port 10017. CORS allowed the configured origin and withheld headers for an unlisted one. Idle startup used about 77 MiB in local Docker.
+- Linux normalized a generated WAV, served all three schemes with Cloudflare disabled, rebuilt and restored a 12-document FAISS index using mocked embeddings, and returned 404 for the old session after a container restart. The cache started empty. The final image excluded local bytecode, environment files and key files. Logs contained no submitted sample text or conversation identifier.
+- Built the frontend with an HTTPS example `VITE_API_URL` and verified the URL and three local guide assets in the output. [README.md](README.md) records Vercel and Render settings. Hosted ingress, public TLS, service memory under real traffic and public smoke tests belong to M7.
+
+### Files changed
+
+- Created `backend/Dockerfile`, `backend/.dockerignore`, `backend/request_limits.py` and `backend/tests/test_request_limits.py`.
+- Updated `backend/main.py`, `backend/chat/interpret.py`, `backend/chat/providers.py`, `backend/chat/retrieval.py`, `backend/chat/sessions.py`, `backend/tests/test_chat_api.py`, `backend/tests/test_chat_provider.py`, `backend/pyproject.toml`, `backend/uv.lock` and `backend/.env.example`.
+- Updated `frontend/src/use-conversation.ts`, `frontend/src/voice-panel.tsx`, `frontend/src/main.tsx`, `frontend/src/language.ts`, `frontend/src/interface.test.tsx` and `frontend/.env.example`.
+- Updated `.gitignore`, `AGENTS.md`, `PLAN.md` and `README.md`. The local browser harness, synthetic inputs, screenshots and print export are under the ignored `.release-check/` directory.
+
+### Remaining checks
+
+- Consented physical microphone recording, human listening and manual screen-reader verification are pending. Test a real mobile browser as part of the device check.
+- Confirm Render's trusted ingress client addresses and verify deployed HTTPS microphone access after M7 approval. No source deployment, remote configuration or hosting changes were performed in M5 or M6.
+
+## M7 and M8 release preparation
+
+- Confirmed the intended GitHub repository and Render workspace with the project owner. The public GitHub repository was empty before release. The Render workspace and Vercel team had no matching project services. [GitHub repository](https://github.com/srini526/nagrikSathi)
+- Reran the Windows backend suite with FFmpeg. All 121 tests passed with one LangChain community deprecation warning. Offline uv lock validation resolved 68 packages and the locked sync passed.
+- A clean npm install from the existing cache, all 12 Vitest tests, TypeScript checking and the production Vite build passed. The bundle contains all three spoken guides and 11 bundled font files.
+- Compared all release candidate files and generated HTML, JavaScript and CSS against the three configured provider values. No matches were found. Git excluded real environment files, private-key samples, dependency and cache directories, temporary audio, generated FAISS data, and local browser logs and exports.
+- The README and four submission guides cover the implemented scope, preliminary eligibility, demo and deployment steps. Existing M4 screenshots show a locally served production build. Hosted screenshots, public latency and the hosted synthetic-microphone journey remain open. [Submission checklist](submission/SUBMISSION_CHECKLIST.md)

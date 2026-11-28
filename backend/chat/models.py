@@ -1,0 +1,129 @@
+from enum import StrEnum
+from typing import Annotated, Literal, TypedDict
+
+from langchain_core.documents import Document
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from schemes.models import Applicant, Assessment, Benefit, Checklist, Evidence, InputField, Limitation, Source
+
+Language = Literal['en', 'hi', 'mr']
+DetectedLanguage = Literal['en', 'hi', 'mr', 'mixed']
+ConversationID = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{32}$')]
+
+
+class Intent(StrEnum):
+    GREETING = 'greeting'
+    DISCOVERY = 'scheme_discovery'
+    INFORMATION = 'scheme_information'
+    ELIGIBILITY = 'eligibility_assessment'
+    DOCUMENTS = 'required_documents'
+    APPLICATION = 'application_procedure'
+    BENEFITS = 'benefit_information'
+    CHECKLIST = 'checklist_generation'
+    LANGUAGE = 'language_switching'
+    FOLLOW_UP = 'follow_up'
+    REPEAT = 'repeat_previous_response'
+    RESET = 'reset_conversation'
+    UNSUPPORTED = 'unsupported_request'
+
+
+class Contract(BaseModel):
+    model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+class ChatRequest(Contract):
+    conversation_id: ConversationID
+    message: Annotated[str, Field(min_length=1, max_length=1200)]
+    language: Language | None = None
+
+
+class ConversationCreated(Contract):
+    conversation_id: ConversationID
+    expires_in_seconds: int
+
+
+class SchemeCard(Contract):
+    id: str
+    name: str
+    description: str
+    verified_on: str
+    limitations: tuple[Limitation, ...]
+    eligibility_criteria: tuple[Evidence, ...]
+
+
+class ChatResponse(Contract):
+    conversation_id: ConversationID
+    intent: Intent
+    language: Language
+    display_text: str = Field(min_length=1)
+    speech_text: str = Field(min_length=1, pattern=r'^[^\[\]`*_#<>\r\n]+$')
+    scheme_ids: tuple[str, ...] = ()
+    scheme_cards: tuple[SchemeCard, ...] = ()
+    eligibility: Assessment | None = None
+    checklist: Checklist | None = None
+    benefits: tuple[Benefit, ...] = ()
+    application_steps: tuple[Evidence, ...] = ()
+    sources: tuple[Source, ...] = ()
+    suggested_next_question: str | None = None
+    needs_clarification: bool = False
+    status: Literal['ok', 'degraded', 'unsupported', 'rejected'] = 'ok'
+
+    @model_validator(mode='after')
+    def validate_response(self) -> 'ChatResponse':
+        if any(term in self.speech_text.casefold() for term in ('http:', 'https:', 'www.', '://')):
+            raise ValueError('Speech must not contain URLs')
+        if self.scheme_ids != tuple(card.id for card in self.scheme_cards):
+            raise ValueError('Scheme IDs must match scheme cards')
+        if self.needs_clarification != (self.suggested_next_question is not None):
+            raise ValueError('Clarification must include a question')
+        if any(result and result.scheme_id not in self.scheme_ids for result in (self.eligibility, self.checklist)):
+            raise ValueError('Assessments and checklists must reference a displayed scheme')
+        return self
+
+
+class Classification(Contract):
+    intent: Intent
+    detected_language: DetectedLanguage | None = None
+
+
+class Wording(Contract):
+    option: Literal['direct', 'with_context']
+
+
+class Context(TypedDict):
+    language: Language | None
+    subject: str
+    applicant: Applicant
+    district: str | None
+    scheme_id: str | None
+    pending: InputField | Literal['income_period', 'income_amount', 'applicant', 'scheme'] | None
+    pending_income: float | None
+    last_intent: Intent | None
+    previous_response: ChatResponse | None
+    previous_disability_topic: bool
+    history: tuple[Intent, ...]
+
+
+class Turn(TypedDict, total=False):
+    conversation_id: ConversationID
+    message: str
+    requested_language: Language | None
+    context: Context
+    language: Language
+    detected_language: DetectedLanguage
+    intent: Intent
+    action: Intent
+    selected_scheme: str | None
+    applicant: Applicant
+    missing_information: tuple[InputField, ...]
+    documents: tuple[Document, ...]
+    assessment: Assessment | None
+    checklist: Checklist | None
+    sources: tuple[Source, ...]
+    response: ChatResponse
+    error: Literal['sensitive_input', 'provider_unavailable', 'retrieval_fallback', 'invalid_provider_output'] | None
+    clarify: str | None
+    classification_called: bool
+    facts_changed: bool
+    named_schemes: tuple[str, ...]
+    replay: bool

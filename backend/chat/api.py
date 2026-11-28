@@ -1,0 +1,47 @@
+from fastapi import APIRouter, HTTPException, Request, Response
+from langgraph.errors import GraphRecursionError
+
+from .models import ChatRequest, ChatResponse, ConversationCreated, ConversationID
+from .sessions import VOICE_RESPONSE_HEADER, SessionExpired, SessionNotFound, SessionsBusy
+
+router = APIRouter(prefix='/api')
+SESSION_ERRORS = {404: {'description': 'Unknown, deleted or evicted conversation'}, 410: {'description': 'Expired conversation'}}
+
+
+@router.post('/conversations', status_code=201, responses={503: {'description': 'All conversation slots are in use'}})
+async def create_conversation(request: Request, response: Response) -> ConversationCreated:
+    sessions = request.app.state.chat_sessions
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        return ConversationCreated(conversation_id=sessions.create(), expires_in_seconds=sessions.ttl)
+    except SessionsBusy:
+        raise HTTPException(503, 'All conversation slots are in use. Try again shortly.') from None
+
+
+@router.post('/chat', responses={**SESSION_ERRORS, 503: {'description': 'Conversation processing unavailable'}})
+async def chat(body: ChatRequest, request: Request, response: Response) -> ChatResponse:
+    response.headers['Cache-Control'] = 'no-store'
+    try:
+        async with request.app.state.chat_sessions.use(body.conversation_id) as session:
+            context, reply = await request.app.state.chat_graph.turn(body, session.context)
+            session.context = context
+            if response_id := session.set_voice_reply(reply):
+                response.headers[VOICE_RESPONSE_HEADER] = response_id
+            return reply
+    except SessionExpired:
+        raise HTTPException(410, 'Conversation expired. Start a new conversation.') from None
+    except SessionNotFound:
+        raise HTTPException(404, 'Conversation not found. Start a new conversation.') from None
+    except (GraphRecursionError, ValueError):
+        raise HTTPException(503, 'Conversation processing is temporarily unavailable.') from None
+
+
+@router.delete('/conversations/{conversation_id}', status_code=204, responses=SESSION_ERRORS)
+async def delete_conversation(conversation_id: ConversationID, request: Request) -> Response:
+    try:
+        await request.app.state.chat_sessions.delete(conversation_id)
+    except SessionExpired:
+        raise HTTPException(410, 'Conversation expired.') from None
+    except SessionNotFound:
+        raise HTTPException(404, 'Conversation not found.') from None
+    return Response(status_code=204, headers={'Cache-Control': 'no-store'})
