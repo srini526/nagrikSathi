@@ -11,8 +11,8 @@ M0 through M6 passed their technical acceptance checks. M7 production deployment
 | M4 | Accessible, multilingual voice-first redesign | M3 | Deliver the responsive production interface, consented voice and text journeys, structured scheme and checklist views, and local and live-provider browser verification with inspected screenshots. | PASS |
 | M5 | End-to-end integration and voice reliability | M4 | Multilingual journeys work with deterministic eligibility, isolated sessions, recoverable speech and accessible alternatives. | PASS for automated and synthetic browser acceptance. Manual checks pending. |
 | M6 | Release readiness and regression verification | M5 | Tests, production browser journeys, accessibility, privacy checks and the Linux container pass. Record remaining manual and hosted checks. | PASS for local release verification. Ready for M7 review. |
-| M7 | Production deployment | M6, GitHub, Render, Vercel and runtime provider secrets | Verify public HTTPS, exact-origin CORS, deployed FFmpeg, live providers, ingress safeguards and a production Chrome voice journey. | BLOCKED on Vercel project access and Render dashboard configuration. API text fallback is live. |
-| M8 | Hackathon submission preparation | M7 and final regression | README, diagrams, project description, demo script, submission checklist, production screenshots, verified URLs and passing automated checks. | BLOCKED on public frontend URL and production screenshots. Documentation and regression are complete. |
+| M7 | Production deployment | M6, GitHub, Render, Vercel and runtime provider secrets | Verify public HTTPS, exact-origin CORS, deployed FFmpeg, live providers, ingress safeguards and a production Chrome voice journey. | PASS for hosted technical acceptance. Physical checks remain open. |
+| M8 | Hackathon submission preparation | M7 and final regression | README, diagrams, project description, demo script, submission checklist, production screenshots, verified URLs and passing automated checks. | PASS for technical preparation. Video recording and portal submission are pending. |
 
 ## M0 verification
 
@@ -147,22 +147,42 @@ Text appeared before audio in both runs. Stop and replay reused the downloaded W
 - Reran the Windows backend suite with FFmpeg. All 121 tests passed with one LangChain community deprecation warning. Offline uv lock validation resolved 68 packages and the locked sync passed.
 - A clean npm install from the existing cache, all 12 Vitest tests, TypeScript checking and the production Vite build passed. The bundle contains all three spoken guides and 11 bundled font files.
 - Compared all release candidate files and generated HTML, JavaScript and CSS against the three configured provider values. No matches were found. Git excluded real environment files, private-key samples, dependency and cache directories, temporary audio, generated FAISS data, and local browser logs and exports.
-- The README and four submission guides cover the implemented scope, preliminary eligibility, demo and deployment steps. Existing M4 screenshots show a locally served production build. Hosted screenshots, public latency and the hosted synthetic-microphone journey remain open. [Submission checklist](submission/SUBMISSION_CHECKLIST.md)
+- The README and four submission guides cover the implemented scope, preliminary eligibility, demo and deployment steps. M4 screenshots record the local build, and M7 screenshots record the public deployment. [Submission checklist](submission/SUBMISSION_CHECKLIST.md)
 - Published release commit `5c961954216f84726b2a57b0b188cfc140908694` to `main`. Confirmed the remote ref and tracked Dockerfile, Docker ignore file, environment examples and both dependency locks. Credential-pattern and generated-file exclusion checks passed.
 - Parsed both flowcharts and the sequence diagram with Mermaid, and validated the local documentation links.
 - Rebuilt the local Linux/amd64 image. Non-root UID 10001, FFmpeg, FFprobe, FAISS, JSON and audio CORS preflights, three-scheme fallback, and session invalidation after container restart passed. Container application logs omitted the synthetic request and conversation ID.
 
-### Hosted API results
+### Hosted deployment and API
 
-- Render deployed the release commit to the Free Singapore web service `nagriksaathi-api`. Its Docker context is `./backend` and Dockerfile path is `./backend/Dockerfile` from the repository root. The build and startup succeeded and Uvicorn listened on `0.0.0.0:10000` with one instance and worker. The Render connector's creation form left the dedicated root-directory and HTTP health-check fields unset. [Public API health](https://nagriksaathi-api.onrender.com/api/health) · [Render service](https://dashboard.render.com/web/srv-dc57fac9v7es739fur6g)
-- Public HTTPS returned 200 for health, all three schemes, and voice status. Session creation returned 201, chat returned 200 with three scheme cards and 18 official source records in degraded mode, and reset returned 204. A deleted session returned 404. Voice status reported recognition and synthesis unavailable. Hosted Cloudflare, Sarvam and FFmpeg audio processing remain pending runtime credentials.
-- The Render build logs confirmed FFmpeg package installation. A six-turn Marathi HTTPS text journey completed a preliminary IGNOAPS assessment, generated its checklist, and returned the official Maharashtra scheme citation.
-- The first measured HTTPS health request during rollout took 17.85 s. That observation includes waiting for deployment startup. A warm health request took 0.431 s and warm local-fallback chat took 0.345 s. No idle cold-start or hosted voice latency was measured.
-- With `FORWARDED_ALLOW_IPS` empty, nine requests with varied forwarded headers still received session-budget HTTP 429 responses with `Retry-After`. An unapproved-origin preflight returned HTTP 400 without an allow-origin header. Render application logs reviewed for this run showed no conversation paths or startup errors. Exact approved-origin CORS awaits the verified frontend deployment.
+- Render's Free service `nagriksaathi-api` is live in Singapore. The service uses root `backend`, context `.`, Dockerfile `./Dockerfile`, one instance and one worker, and HTTP health at `/api/health`. The locked image starts on `0.0.0.0:10000` and installs FFmpeg. Provider credentials are configured in Render. [Public API health](https://nagriksaathi-api.onrender.com/api/health) · [Render service](https://dashboard.render.com/web/srv-dc57fac9v7es739fur6g)
+- The signed-in Vercel dashboard import resolved the connector's project-creation denial. The Hobby production deployment uses root `frontend`, Vite, Node.js 26.x, `npm ci`, `npm run build`, and `dist`. The public build embeds the Render HTTPS URL. The hosted HTML, JavaScript, CSS, 11 font files, and three spoken guides loaded successfully. Comparisons against the three configured provider values found no matches in hosted or local release HTML, JavaScript, and CSS. [Public frontend](https://nagriksaathi-eta.vercel.app) · [Vercel deployment](https://vercel.com/srinivas-kanagare-js-projects/nagriksaathi/4dtr6tbNr1azeGUUCMRAXWWRCEbd)
+- Health, scheme listing, and voice status returned HTTP 200. Session creation returned 201, chat returned 200, and reset returned 204. A deleted session returned 404. Before provider setup, a six-turn Marathi API journey completed the same assessment and checklist in degraded text mode.
+- A controlled redeploy took 48.77 s and invalidated the existing test session with HTTP 404. A fresh session returned the grounded IGNOAPS checklist in 5.222 s with status `ok`. The explicit documents request exercised Cloudflare GPT-OSS wording after the new instance initialized FAISS with BGE-M3. [Render redeploy](https://dashboard.render.com/web/srv-dc57fac9v7es739fur6g/deploys/dep-dc5a6hd6e07s73a17gng)
+- JSON chat, raw audio upload, and synthesis preflights returned 200 for the exact Vercel origin. An unapproved origin received 400 with no allow-origin header. With `FORWARDED_ALLOW_IPS` empty, a nine-request run with varied forwarded headers still reached the session budget and received 429 with `Retry-After`. Existing automated tests exercise the process-wide ceilings. Reviewed application logs showed no conversation paths or startup errors.
 
-### Remaining release steps
+### Hosted Chrome journey and performance
 
-1. The Vercel connector denied both project creation and Git import with HTTP 403, and there is no authenticated CLI fallback. Sign in to the intended Vercel team and import the existing repo using the `frontend` root, Vite preset, Node.js 22, `npm ci`, `npm run build`, and `dist`. Set production `VITE_API_URL` to the verified Render HTTPS base URL. [Vercel project import](https://vercel.com/new)
-2. In the existing Render service, set the root to `backend`, adjust the paths to `./Dockerfile` and `.`, and set HTTP health to `/api/health`. Add `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN`, and `SARVAM_API_KEY` through the service's Environment page. Set `CORS_ORIGINS` to the exact production Vercel origin when available. [Render service](https://dashboard.render.com/web/srv-dc57fac9v7es739fur6g)
-3. Verify allowed and denied preflights, HTTPS microphone permission, hosted restart or TTL recovery, and one complete synthetic Chrome voice journey with live providers. Record warm phase times and an idle cold start separately. Capture public screenshots and update the verified release links.
-4. Complete the physical microphone, human listening, smartphone and manual screen-reader checks. Demo video and hackathon portal submission await separate authorization.
+- In Chrome at 390 × 844, selected Marathi and started the bundled welcome guide. Recording required consent and granted browser permission under a synthetic microphone fixture. FFmpeg normalized Chrome's WebM recording for Sarvam, which identified Marathi. Edited and confirmed the transcript before chat. Cloudflare-backed retrieval returned a grounded result and Sarvam synthesis returned a WAV that began playing.
+- Continued with text through preliminary IGNOAPS eligibility, marked one checklist item ready, and opened the official Maharashtra scheme page. Forced the active hosted conversation to become missing by deleting that test session. The browser received 404, created a new session, retried successfully, and reset with HTTP 204. A simulated transcription outage left the text composer available. The run had no uncaught browser exceptions or mixed-content messages.
+- The Marathi welcome and checklist returned zero tagged WCAG 2.1 A/AA violations in this hosted run. Visually inspected the desktop-width welcome, mobile welcome, live voice playback, and checklist screenshots. [Public screenshots](README.md#screenshots)
+
+| Hosted measurement | Result |
+| --- | ---: |
+| Warm Marathi STT | 2.164 s |
+| Warm Cloudflare-backed chat | 5.242 s |
+| Warm Marathi TTS | 5.526 s |
+| Transcript confirmation to visible reply | 5.440 s |
+| Transcript confirmation to playback | 10.968 s |
+| Recording start to audible playback event | 17.371 s |
+| Warm HTTPS health | 0.544 s |
+| Warm credential-free fallback chat during initial deployment | 0.345 s |
+| First successful HTTPS health request during initial rollout | 17.850 s |
+| First healthy response after Render Free idle spin-down | 37.735 s |
+| Immediate warm health response following the cold start | 0.175 s |
+
+The recording total includes the clip and transcript review. The initial rollout measurement includes deployment startup. An earlier idle observation returned in 0.457 s with its test session still active, so it counted as an awake-service observation. After a longer gap, Render logs showed a new Uvicorn startup during the 37.735 s cold-start request.
+
+### Remaining manual checks
+
+- Complete physical microphone, human listening, smartphone and manual screen-reader checks. The hosted run used synthetic audio and an emulated viewport.
+- Demo video recording and portal submission await separate authorization.

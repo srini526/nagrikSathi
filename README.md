@@ -8,11 +8,9 @@ Pension information is spread across department pages, district guidance, and go
 
 | Release link | Status |
 | --- | --- |
-| Live demo | Pending verified Vercel deployment |
+| Live demo | [NagrikSaathi on Vercel](https://nagriksaathi-eta.vercel.app) |
 | Backend API | [Render API health](https://nagriksaathi-api.onrender.com/api/health) · [OpenAPI reference](https://nagriksaathi-api.onrender.com/docs) |
 | GitHub | [srini526/nagrikSathi](https://github.com/srini526/nagrikSathi) |
-
-The Render API is deployed with text fallback. The hosted voice demo requires Render runtime credentials and a public Vercel deployment.
 
 ## What you can do
 
@@ -24,11 +22,11 @@ The Render API is deployed with text fallback. The hosted voice demo requires Re
 
 ## Screenshots
 
-These screenshots show the production build running locally in Chrome with synthetic test input. Hosted production screenshots are pending.
+Captured in Chrome on the public Vercel deployment. The mobile captures use a 390 × 844 viewport and the voice check uses a synthetic Marathi recording.
 
-![Desktop welcome with microphone consent, spoken help, and shortcuts](verification/m4/desktop-welcome.png)
+![Hosted Marathi welcome with microphone consent, spoken help, and shortcuts](verification/m7/desktop-welcome.png)
 
-[Desktop eligibility](verification/m4/desktop-eligibility.png) · [Mobile welcome](verification/m4/mobile-welcome.png) · [Mobile voice reply](verification/m4/mobile-voice-reply.png) · [Mobile checklist](verification/m4/mobile-checklist.png)
+[Mobile welcome](verification/m7/mobile-marathi-welcome.png) · [Mobile voice playback](verification/m7/mobile-marathi-voice-reply.png) · [Mobile checklist](verification/m7/mobile-marathi-checklist.png)
 
 ## Supported schemes
 
@@ -119,7 +117,7 @@ Check [Docker health](http://127.0.0.1:8001/api/health) from another terminal. T
 
 1. Push the checked release to the intended GitHub repository and grant Render and Vercel access to it.
 2. In Render, link a Docker web service to the release branch. Set root directory `backend`, Dockerfile `./Dockerfile`, build context `.`, and health path `/api/health`. Use one instance and the image's default command. Add provider credentials through Render runtime environment settings. The FAISS index can rebuild on ephemeral storage, so the service needs no persistent disk. Verify public HTTPS health before configuring Vercel. [Render Docker](https://render.com/docs/docker) · [Root directory and relative paths](https://render.com/docs/monorepo-support#root-relative-settings) · [Health checks](https://render.com/docs/health-checks)
-3. In Vercel, import the repository into the intended project with root `frontend`, Vite preset, Node.js 22, install `npm ci`, build `npm run build`, and output `dist`. Set production `VITE_API_URL` to the verified HTTPS Render base URL. [Vercel Vite guide](https://vercel.com/docs/frameworks/frontend/vite)
+3. In Vercel, import the repository into the intended project with root `frontend`, Vite preset, install `npm ci`, build `npm run build`, and output `dist`. The verified Hobby deployment built with Node.js 26.x, which the package's engine range supports. Set production `VITE_API_URL` to the verified HTTPS Render base URL. [Vercel Vite guide](https://vercel.com/docs/frameworks/frontend/vite)
 4. Set Render `CORS_ORIGINS` to the exact deployed Vercel frontend origin. Leave forwarded headers untrusted until the proxy peers and header behavior are verified. Per-process request budgets and concurrency limits remain in force. Verify the browser's cross-origin HTTPS requests, recording permission, and blocked origins before the public demo. [Render ingress guidance](https://render.com/articles/how-to-proxy-analytics-through-your-own-domain)
 
 ## Verification
@@ -131,10 +129,10 @@ Check [Docker health](http://127.0.0.1:8001/api/health) from another terminal. T
 | Live providers on loopback | Cloudflare inference and embeddings, Sarvam recognition and synthesis, multilingual chat, and the synthetic Chrome voice journey passed |
 | Accessibility and layout | Five automated views reported zero tagged WCAG 2.1 A/AA violations. Keyboard and responsive layout checks passed. |
 | Linux/amd64 container | Non-root startup, FFmpeg and FFprobe, local CORS and text fallback, and session loss after restart passed. M6 also verified FAISS rebuild. |
-| Render API | HTTPS health, scheme listing, voice status, session creation, credential-free text fallback, and reset passed. Unapproved origin preflight was denied and the session budget held under varied forwarding headers. |
-| Hosted browser and live providers | Pending Vercel project access, Render runtime credentials, and final Render configuration |
+| Render API | HTTPS health, schemes, voice status, session creation, chat, and reset passed. Approved and unapproved origin preflights behaved as configured. The session budget held under varied forwarding headers. |
+| Hosted browser and live providers | Chrome captured Marathi speech using a synthetic microphone. FFmpeg, live Sarvam STT/TTS, Cloudflare-backed chat, assessment, checklist, official citation, and reset passed. The app also recovered from a missing session and offered text during a simulated voice failure. |
 
-A warm hosted text-fallback request took 0.345 s. The M6 loopback synthetic Chrome Marathi turn took 1.79 s for STT, 1.56 s for chat, and 4.67 s for TTS. Recording through playback took 12.44 s, including the clip and transcript review. Hosted voice and cold-start timings are pending. [Milestone record](PLAN.md)
+In the warm hosted Marathi run, STT took **2.16 s**, chat **5.24 s**, and TTS **5.53 s**. Recording through playback took **17.37 s**, including the clip and transcript review. A Render Free cold start took **37.74 s** to return healthy after idle. The next health request took **0.18 s**. [Milestone record](PLAN.md)
 
 To repeat the regression, run `uv lock --check` and `uv run --locked python -m pytest` from `backend/`. From `frontend/`, run `npm.cmd ci`, `npm.cmd test`, `npm.cmd run typecheck`, and `npm.cmd run build`.
 

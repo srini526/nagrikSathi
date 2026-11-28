@@ -5,8 +5,8 @@
 | Item | Status |
 | --- | --- |
 | GitHub repository | [srini526/nagrikSathi](https://github.com/srini526/nagrikSathi) |
-| Live frontend | Pending verified Vercel deployment |
-| Live backend | [Render API health](https://nagriksaathi-api.onrender.com/api/health) · Text fallback verified |
+| Live frontend | [NagrikSaathi on Vercel](https://nagriksaathi-eta.vercel.app) |
+| Live backend | [Render API health](https://nagriksaathi-api.onrender.com/api/health) |
 
 ## Materials
 
@@ -14,19 +14,19 @@
 - [x] [Two-to-three-minute demo script](DEMO_SCRIPT.md)
 - [x] [Technical architecture](TECHNICAL_ARCHITECTURE.md)
 - [x] [Project README](../README.md)
-- [x] [Local production-build screenshots](../README.md#screenshots)
-- [ ] Hosted screenshots from the verified public app, including the voice reply and mobile checklist
+- [x] [Hosted screenshots from the public app](../README.md#screenshots), including mobile playback and checklist
 - [ ] Demo video recording and upload
 
 ## Hosted verification
 
-- [x] Confirm public HTTPS health, scheme listing, voice status, session creation, and credential-free text chat on Render.
-- [ ] Configure the Render root directory, application health path, and runtime provider credentials in the existing service.
-- [ ] Verify the Vercel build, fonts, and all three bundled spoken guides. Check exact-origin JSON and audio preflights, deny unapproved origins, and confirm HTTPS and microphone permission.
+- [x] Confirm public HTTPS health, scheme listing, voice status, session creation, and chat on Render.
+- [x] Configure the Render root directory, application health path, and runtime provider credentials in the existing service.
+- [x] Verify the Vercel build, fonts, and all three bundled spoken guides. Check exact-origin JSON and audio preflights, deny unapproved origins, and confirm HTTPS and synthetic microphone permission.
 - [x] Check that an unapproved origin is denied and varying forwarded headers cannot evade the hosted session budget.
-- [ ] Verify process-wide ceilings remain available under the final ingress configuration.
-- [ ] Run the Chrome synthetic-mic journey from consent, recognition, and transcript confirmation through Cloudflare-backed guidance and Sarvam playback. Complete eligibility, checklist, official source verification, and reset.
-- [ ] Verify text fallback, degraded guidance, and expired-session or restart recovery. Record cold-start latency separately from warm STT, chat, TTS, and recording-to-playback timings.
+- [x] Verify the deployed service retains the process-wide guardrails and one worker on one instance. Automated tests cover the global budgets.
+- [x] Run the Chrome synthetic-mic journey from consent, recognition, and transcript confirmation through Cloudflare-backed guidance and Sarvam playback. Complete eligibility, checklist, official source verification, and reset.
+- [x] Verify text fallback, degraded guidance, client recovery from a missing hosted session, and session invalidation across a Render redeploy. Record warm STT, chat, TTS, and recording-to-playback timings.
+- [x] Record the Render Free idle cold-start measurement separately.
 
 ## Manual checks and submission
 
