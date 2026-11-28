@@ -13,6 +13,7 @@ Build a voice-first assistant that helps people discover Maharashtra pension sch
 - M4 combines the responsive voice-first redesign, localized controls and accessibility work. Keep UI copy in `frontend/src/language.ts` and use the selected language for chat requests. Display structured evidence from the backend with its original wording and official links. Checklist progress stays in memory for the conversation.
 - M5 passed automated and synthetic browser checks. M6 passed local release verification. M7 production deployment and M8 submission preparation are approved under feature freeze. Track hosted acceptance, physical microphone, human listening, physical mobile and manual screen-reader checks in `PLAN.md`. Recording the demo video and submitting to the hackathon portal require separate authorization.
 - `backend/Dockerfile` provides the Linux runtime and installs FFmpeg and FFprobe. Keep the production API on one worker and one instance while sessions and rate budgets are process-local.
+- The Render backend is live in text-fallback mode. Hosted voice and frontend verification are pending. Use the existing Render service and GitHub repository listed in `PLAN.md` when resuming.
 
 ## Engineering guidelines
 

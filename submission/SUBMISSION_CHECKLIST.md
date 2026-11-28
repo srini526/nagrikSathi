@@ -6,7 +6,7 @@
 | --- | --- |
 | GitHub repository | [srini526/nagrikSathi](https://github.com/srini526/nagrikSathi) |
 | Live frontend | Pending verified Vercel deployment |
-| Live backend | Pending verified Render deployment |
+| Live backend | [Render API health](https://nagriksaathi-api.onrender.com/api/health) · Text fallback verified |
 
 ## Materials
 
@@ -20,9 +20,11 @@
 
 ## Hosted verification
 
-- [ ] Confirm public HTTPS health, scheme listing, voice status, session creation, and chat on Render.
+- [x] Confirm public HTTPS health, scheme listing, voice status, session creation, and credential-free text chat on Render.
+- [ ] Configure the Render root directory, application health path, and runtime provider credentials in the existing service.
 - [ ] Verify the Vercel build, fonts, and all three bundled spoken guides. Check exact-origin JSON and audio preflights, deny unapproved origins, and confirm HTTPS and microphone permission.
-- [ ] Check Render ingress handling and process-wide abuse limits. Confirm that arbitrary forwarded headers do not establish a different client identity.
+- [x] Check that an unapproved origin is denied and varying forwarded headers cannot evade the hosted session budget.
+- [ ] Verify process-wide ceilings remain available under the final ingress configuration.
 - [ ] Run the Chrome synthetic-mic journey from consent, recognition, and transcript confirmation through Cloudflare-backed guidance and Sarvam playback. Complete eligibility, checklist, official source verification, and reset.
 - [ ] Verify text fallback, degraded guidance, and expired-session or restart recovery. Record cold-start latency separately from warm STT, chat, TTS, and recording-to-playback timings.
 

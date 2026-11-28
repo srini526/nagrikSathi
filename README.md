@@ -9,8 +9,10 @@ Pension information is spread across department pages, district guidance, and go
 | Release link | Status |
 | --- | --- |
 | Live demo | Pending verified Vercel deployment |
-| Backend API | Pending verified Render deployment |
+| Backend API | [Render API health](https://nagriksaathi-api.onrender.com/api/health) · [OpenAPI reference](https://nagriksaathi-api.onrender.com/docs) |
 | GitHub | [srini526/nagrikSathi](https://github.com/srini526/nagrikSathi) |
+
+The Render API is deployed with text fallback. The hosted voice demo requires Render runtime credentials and a public Vercel deployment.
 
 ## What you can do
 
@@ -124,14 +126,15 @@ Check [Docker health](http://127.0.0.1:8001/api/health) from another terminal. T
 
 | Check | Recorded result |
 | --- | --- |
-| Backend regression and dependency lock | 121 pytest tests passed with FFmpeg, and the uv lock validated in M6 |
+| Backend regression and dependency lock | 121 pytest tests passed with FFmpeg, and the uv lock and locked sync passed |
 | Frontend regression and build | 12 Vitest tests, TypeScript checking, clean npm install, and Vite build passed |
 | Live providers on loopback | Cloudflare inference and embeddings, Sarvam recognition and synthesis, multilingual chat, and the synthetic Chrome voice journey passed |
 | Accessibility and layout | Five automated views reported zero tagged WCAG 2.1 A/AA violations. Keyboard and responsive layout checks passed. |
-| Linux/amd64 container | M6 confirmed non-root startup, FFmpeg and FFprobe, CORS, local fallback, FAISS rebuild, and session loss after restart |
-| Hosted verification | Pending public deployment |
+| Linux/amd64 container | Non-root startup, FFmpeg and FFprobe, local CORS and text fallback, and session loss after restart passed. M6 also verified FAISS rebuild. |
+| Render API | HTTPS health, scheme listing, voice status, session creation, credential-free text fallback, and reset passed. Unapproved origin preflight was denied and the session budget held under varied forwarding headers. |
+| Hosted browser and live providers | Pending Vercel project access, Render runtime credentials, and final Render configuration |
 
-The M6 synthetic Chrome Marathi turn took 1.79 s for STT, 1.56 s for chat, and 4.67 s for TTS. Recording through playback took 12.44 s, including the clip and transcript review. See the [milestone record](PLAN.md) for context, current regression results, and pending manual checks.
+A warm hosted text-fallback request took 0.345 s. The M6 loopback synthetic Chrome Marathi turn took 1.79 s for STT, 1.56 s for chat, and 4.67 s for TTS. Recording through playback took 12.44 s, including the clip and transcript review. Hosted voice and cold-start timings are pending. [Milestone record](PLAN.md)
 
 To repeat the regression, run `uv lock --check` and `uv run --locked python -m pytest` from `backend/`. From `frontend/`, run `npm.cmd ci`, `npm.cmd test`, `npm.cmd run typecheck`, and `npm.cmd run build`.
 
