@@ -6,6 +6,28 @@ NagrikSaathi is a voice-first guide to Maharashtra pension schemes. It helps old
 
 Pension information is spread across department pages, district guidance, and government resolutions. A person may have to work out which scheme applies, reconcile different rules, and read formal instructions on a small screen. NagrikSaathi turns that search into a conversation and shows the official sources behind the answer.
 
+## Quick start
+
+Install Docker Desktop or Docker Engine with the Docker Compose plugin. Start Docker in Linux container mode, then run this from the repository root.
+
+```sh
+docker compose up
+```
+
+Open [NagrikSaathi at localhost:3000](http://localhost:3000). The first run downloads the base images and locked dependencies. Compose waits for FastAPI health before starting Nginx. The [health endpoint](http://localhost:3000/api/health) should return `{"status":"ok"}`.
+
+No `.env` file or API keys are needed. Select English, Marathi, or Hindi, then choose **Find pension schemes** or type a question. Local guidance includes all three verified schemes, preliminary eligibility, document checklists, official links, and bundled spoken guides. The app shows when it is using local scheme information and when recording and spoken replies are unavailable.
+
+### Enable live AI and voice
+
+Create an optional root `.env` using [.env.example](.env.example). Set `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for Workers AI, and `SARVAM_API_KEY` for speech recognition and synthesis. Each provider can be enabled independently. The example documents models, timeouts, upload limits, session settings, CORS, and the separate deployment options. Keep real values in the ignored `.env` or your private shell environment. Run `docker compose up` again to apply changes.
+
+### Stop the application
+
+Press `Ctrl+C` in the Compose terminal to stop both services. To remove the stopped containers and project network, run `docker compose down`. Conversations and checklist progress are temporary.
+
+## Optional public deployment
+
 | Release link | Status |
 | --- | --- |
 | Live demo | [NagrikSaathi on Vercel](https://nagriksaathi-eta.vercel.app) |
@@ -22,7 +44,9 @@ Pension information is spread across department pages, district guidance, and go
 
 ## Screenshots
 
-Captured in Chrome on the public Vercel deployment. The mobile captures use a 390 × 844 viewport and the voice check uses a synthetic Marathi recording.
+Captured in Chrome at `http://localhost:3000`. [Credential-free welcome](verification/m7-compose/offline-english-welcome.png) · [Credential-free Marathi checklist](verification/m7-compose/offline-marathi-checklist.png) · [Live Marathi transcript review](verification/m7-compose/live-marathi-transcript.png) · [Live Marathi playback](verification/m7-compose/live-marathi-reply.png)
+
+Earlier public Vercel captures include a 390 × 844 viewport and a synthetic Marathi microphone recording.
 
 ![Hosted Marathi welcome with microphone consent, spoken help, and shortcuts](verification/m7/desktop-welcome.png)
 
@@ -42,7 +66,9 @@ The [scheme catalog](backend/schemes/data/schemes.json) records official sources
 
 ```mermaid
 flowchart LR
-    Browser["React and Vite browser app"] -->|"Audio or confirmed text over HTTPS"| API["FastAPI on Render"]
+    Browser["React and Vite browser app"] -->|"Same-origin /api/ in Compose"| Nginx["Nginx on localhost:3000"]
+    Nginx --> API["FastAPI and Python 3.12"]
+    Browser -->|"Vercel build uses HTTPS Render URL"| API
     API -->|"Validate and normalize audio"| FFmpeg["FFmpeg and FFprobe"]
     API <-->|"STT and TTS"| Sarvam["Sarvam Saaras v4 and Bulbul v3"]
     API --> Graph["LangGraph conversation"]
@@ -55,17 +81,17 @@ flowchart LR
     Graph -->|"Grounded reply and sources"| API
 ```
 
-**Stack.** React, TypeScript, Vite, locally bundled Noto Sans fonts, and browser MediaRecorder. FastAPI and Python 3.12 with uv, LangGraph, LangChain FAISS, Cloudflare Workers AI, Sarvam, and FFmpeg. The release targets Vercel for the frontend and a Linux Docker service on Render.
+**Stack.** React, TypeScript, Vite, locally bundled Noto Sans fonts, and browser MediaRecorder. FastAPI and Python 3.12 with uv, LangGraph, LangChain FAISS, Cloudflare Workers AI, Sarvam, and FFmpeg. Compose builds the static frontend with Node and serves it through Nginx. The backend runs in its existing non-root Linux image with one worker and an internal port of 10000.
 
 **Voice.** Choose a language and play the spoken guide. Consent to Sarvam processing, start and finish a recording, then review the returned transcript. After confirmation, the browser sends the reviewed text to chat. The app displays the grounded response and requests speech for that reply. If playback needs a user gesture, select **Play reply**. The text composer remains available during voice failures.
 
 **Rules and retrieval.** The backend validates the catalog on startup. LangGraph classifies intent, retrieves relevant records, and invokes deterministic eligibility and checklist rules. Rules and catalog evidence supply eligibility, benefits, documents, and citations. GPT-OSS helps classify requests and choose approved wording. BGE-M3 embeddings power FAISS retrieval, backed by local exact-name and keyword matching during provider failures. The index holds public scheme information and can rebuild on demand.
 
-**Privacy and safety.** Recordings are sent to Sarvam after consent and processed in memory. Keep Aadhaar numbers, OTPs, bank details, and other private information out of recordings. Detected private identifiers and credentials in transcripts and typed messages are screened before chat provider processing. Temporary sessions retain bounded applicant facts, intent history, and the latest repeatable reply. Speech synthesis is tied to that reply, and cached audio is bounded. The API uses request limits, provider timeouts, and an explicit origin allowlist. Credentials stay in the backend environment and access logs are disabled in Docker.
+**Privacy and safety.** Recordings are sent to Sarvam after consent and processed in memory. Keep Aadhaar numbers, OTPs, bank details, and other private information out of recordings. Detected private identifiers and credentials in transcripts and typed messages are screened before chat provider processing. Temporary sessions retain bounded applicant facts, intent history, and the latest repeatable reply. Speech synthesis is tied to that reply, and cached audio is bounded. The API uses request limits, provider timeouts, and an explicit origin allowlist. Compose passes credentials only to the backend at runtime. Nginx streams API audio and both containers disable access logs.
 
 See the [technical architecture](submission/TECHNICAL_ARCHITECTURE.md) for endpoint contracts and the voice sequence.
 
-## Run locally
+## Local development without Docker
 
 Install Node.js 22.12+ (or 20.19+ on Node 20), npm, uv, Python 3.12, and FFmpeg and FFprobe on the backend PATH for audio validation. From the repository root, start the backend in PowerShell.
 
@@ -87,33 +113,9 @@ npm.cmd run dev
 
 Select **Find pension schemes** to try text discovery. The API health response is `{"status":"ok"}`. Use `npm` in place of `npm.cmd` on Linux, and create the two local `.env` files from their examples using your shell. [Local app](http://127.0.0.1:5173/) · [Health](http://127.0.0.1:8000/api/health) · [FastAPI reference](http://127.0.0.1:8000/docs)
 
-### Environment
+The local development settings are in [backend/.env.example](backend/.env.example) and [frontend/.env.example](frontend/.env.example). `VITE_API_URL` is a public build-time setting. `CORS_ORIGINS` controls direct cross-origin API requests.
 
-| Setting | Where and why |
-| --- | --- |
-| `VITE_API_URL` | Public API base URL compiled into the frontend build. Rebuild after changes. |
-| `CORS_ORIGINS` | Backend's comma-separated list of approved frontend origins. The example allows loopback development and preview. |
-| `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_API_TOKEN` | Backend-only credentials for live Workers AI. Local scheme guidance remains available with these unset. |
-| `SARVAM_API_KEY` | Backend-only credential for live recognition and synthesis. |
-| `LLM_MODEL`, `EMBEDDING_MODEL` | Backend model defaults are `@cf/openai/gpt-oss-120b` and `@cf/baai/bge-m3`. |
-| `SARVAM_STT_MODEL`, `SARVAM_STT_MODE`, `SARVAM_TTS_MODEL`, `SARVAM_TTS_SPEAKER` | Backend speech defaults are `saaras:v4`, `codemix`, `bulbul:v3`, and `priya`. |
-| `CHAT_SESSION_TTL_SECONDS`, `CHAT_SESSION_CAPACITY`, `CHAT_HISTORY_LIMIT` | Idle timeout, session capacity, and intent-history limits default to 1,800 seconds, 128 sessions, and eight intents. |
-| `PORT`, `CHAT_INDEX_DIR`, `FORWARDED_ALLOW_IPS` | Runtime port and cache settings. Configure trusted proxy peers only after confirming the platform's ingress behavior. |
-
-See the backend example for upload limits, provider deadlines, and retrieval settings. [Backend example](backend/.env.example) · [Frontend example](frontend/.env.example)
-
-### Docker
-
-From the repository root, build and run the backend without provider credentials.
-
-```powershell
-docker build --platform linux/amd64 -t nagriksaathi-backend ./backend
-docker run --rm -e PORT=10017 -e CORS_ORIGINS=http://127.0.0.1:4173 -p 127.0.0.1:8001:10017 nagriksaathi-backend
-```
-
-Check [Docker health](http://127.0.0.1:8001/api/health) from another terminal. The image installs the locked Python runtime dependencies, FFmpeg, and FFprobe. It starts as UID 10001, binds to `0.0.0.0:$PORT`, and defaults to port 10000.
-
-### Deploy to Render and Vercel
+## Deploy to Render and Vercel
 
 1. Push the checked release to the intended GitHub repository and grant Render and Vercel access to it.
 2. In Render, link a Docker web service to the release branch. Set root directory `backend`, Dockerfile `./Dockerfile`, build context `.`, and health path `/api/health`. Use one instance and the image's default command. Add provider credentials through Render runtime environment settings. The FAISS index can rebuild on ephemeral storage, so the service needs no persistent disk. Verify public HTTPS health before configuring Vercel. [Render Docker](https://render.com/docs/docker) · [Root directory and relative paths](https://render.com/docs/monorepo-support#root-relative-settings) · [Health checks](https://render.com/docs/health-checks)
@@ -124,9 +126,11 @@ Check [Docker health](http://127.0.0.1:8001/api/health) from another terminal. T
 
 | Check | Recorded result |
 | --- | --- |
-| Backend regression and dependency lock | 121 pytest tests passed with FFmpeg, and the uv lock and locked sync passed |
-| Frontend regression and build | 12 Vitest tests, TypeScript checking, clean npm install, and Vite build passed |
-| Live providers on loopback | Cloudflare inference and embeddings, Sarvam recognition and synthesis, multilingual chat, and the synthetic Chrome voice journey passed |
+| Backend regression and dependency lock | 123 pytest tests passed with FFmpeg, including missing and placeholder credentials. uv lock and locked sync checks passed. |
+| Frontend regression and build | 18 Vitest tests passed, including same-origin startup and the disabled-speech state. Clean `npm ci`, TypeScript, and the Vercel-target Vite build passed. |
+| Clean Docker Compose | Plain `docker compose up` built both services without `.env`, provider credentials, or a host index. Chrome verified same-origin API calls, local scheme guidance and guides in all three languages, preliminary eligibility, checklist and official links. Restart and shutdown passed. [Container status](verification/m7-compose/container-status.txt) |
+| Live providers in Docker Compose | Chrome granted microphone access on localhost with a synthetic Marathi clip. Live Sarvam transcription, transcript review, Cloudflare-grounded chat, FAISS rebuild, and live Sarvam playback passed. |
+| Credential exposure | The current provider values were absent from Git-visible files, reachable Git objects, compiled frontend assets, Docker image metadata and history, and the Compose service logs. |
 | Accessibility and layout | Five automated views reported zero tagged WCAG 2.1 A/AA violations. Keyboard and responsive layout checks passed. |
 | Linux/amd64 container | Non-root startup, FFmpeg and FFprobe, local CORS and text fallback, and session loss after restart passed. M6 also verified FAISS rebuild. |
 | Render API | HTTPS health, schemes, voice status, session creation, chat, and reset passed. Approved and unapproved origin preflights behaved as configured. The session budget held under varied forwarding headers. |
@@ -138,7 +142,7 @@ To repeat the regression, run `uv lock --check` and `uv run --locked python -m p
 
 ## Current limits and future work
 
-Coverage is limited to three schemes in Maharashtra. Detailed official evidence may be in English. Privacy screening is heuristic. Sessions, checklist progress, and cached replies are temporary. Hosting and provider latency can affect the voice flow. Render's Free service can spin down while idle. Physical microphone, human listening, smartphone, and screen-reader checks remain pending. [Render Free service behavior](https://render.com/docs/free#spinning-down-on-idle)
+Coverage is limited to three schemes in Maharashtra. Detailed official evidence may be in English. Privacy screening is heuristic. Sessions, checklist progress, and cached replies are temporary. Hosting and provider latency can affect the voice flow. Render's Free service can spin down while idle. Physical microphone, human listening, smartphone, and screen-reader checks remain pending. The backend suite reports a deprecation warning from the existing `langchain-community` FAISS integration. [Render Free service behavior](https://render.com/docs/free#spinning-down-on-idle)
 
 Future work includes testing with older Marathi and Hindi speakers and assistive-technology users, improving pronunciation and dialect handling based on their feedback, translating more verified evidence, and establishing a maintenance process for source changes.
 

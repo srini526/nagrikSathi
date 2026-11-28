@@ -6,14 +6,15 @@ Build a voice-first assistant that helps people discover Maharashtra pension sch
 
 ## Architecture
 
-- `frontend/` holds the React, Vite and TypeScript client. It calls the FastAPI backend over HTTP using the public `VITE_API_URL`. Add Tailwind CSS and shadcn/ui only when the interface needs them.
+- `frontend/` holds the React, Vite and TypeScript client. Compose serves the Vite build through Nginx on `http://localhost:3000` and proxies same-origin `/api/` requests to FastAPI. Vercel builds use the public `VITE_API_URL` for the separate Render backend. Add Tailwind CSS and shadcn/ui only when the interface needs them.
 - `backend/` holds the Python 3.12 and FastAPI service managed by uv. M0 provides health, M1 provides verified scheme records, eligibility and checklists, M2 provides the text conversation API, and M3 provides speech.
 - M2 uses a single LangGraph workflow, Cloudflare Workers AI GPT-OSS and BGE-M3, and a LangChain FAISS index. M1 services determine eligibility and checklist results. The graph assembles facts and citations from the validated catalog and can use local retrieval when provider access fails.
 - M2 passed local and live Cloudflare verification. M3 uses Sarvam Saaras v4 for recognition and Bulbul v3 for spoken replies. FFmpeg validates recording formats and duration in memory. The browser sends a reviewed transcript through the M2 API.
 - M4 combines the responsive voice-first redesign, localized controls and accessibility work. Keep UI copy in `frontend/src/language.ts` and use the selected language for chat requests. Display structured evidence from the backend with its original wording and official links. Checklist progress stays in memory for the conversation.
-- M5 passed automated and synthetic browser checks. M6 passed local release verification. M7 production deployment and M8 submission preparation are approved under feature freeze. Track hosted acceptance, physical microphone, human listening, physical mobile and manual screen-reader checks in `PLAN.md`. Recording the demo video and submitting to the hackathon portal require separate authorization.
+- M5 passed automated and synthetic browser checks. M6 passed local release verification. M7 covers hackathon Docker Compose compliance and release preparation under feature freeze. Track Compose, hosted, and manual acceptance in `PLAN.md`. The investment-style idea deck, demo video recording, and portal submission await separate authorization.
 - `backend/Dockerfile` provides the Linux runtime and installs FFmpeg and FFprobe. Keep the production API on one worker and one instance while sessions and rate budgets are process-local.
 - The production Vercel frontend and Render backend are live. Use the existing projects and repository in `PLAN.md`. The hosted Marathi voice journey passed with synthetic audio. The physical-device and human checks remain open.
+- Plain `docker compose up` must build and start the full application without `.env`, provider credentials, or a prebuilt index. Preserve deterministic scheme guidance, eligibility, checklist results, official links, and bundled spoken guides in credential-free mode.
 
 ## Engineering guidelines
 
@@ -26,7 +27,7 @@ Build a voice-first assistant that helps people discover Maharashtra pension sch
 ## Security and privacy
 
 - Keep credentials server-side in environment variables. Never expose them in source, commits, logs, client bundles, or `VITE_*` variables.
-- Commit example environment files with sample values only. Keep local environment files and private keys ignored.
+- Document supported settings in the root `.env.example`. Keep real environment files and private keys out of Git and both Docker build contexts.
 - Keep CORS origins explicit and environment-configurable. Use loopback defaults for local development and approved frontend origins for deployment.
 - Ask for microphone consent and disclose external Sarvam processing before recording. Avoid persisting recordings, transcripts, or identity and financial details. Screen detected private identifiers and credentials in transcripts and typed messages before sending text to Cloudflare.
 - Keep conversation memory temporary, isolated and bounded. Retain only the applicant facts needed for screening, bounded intent history and the latest repeatable response. Authorize speech synthesis against the conversation’s latest assistant reply. Keep replay audio in bounded process and browser memory. The local FAISS cache contains only public catalog data.

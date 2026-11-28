@@ -1,6 +1,6 @@
 # NagrikSaathi milestone plan
 
-M0 through M6 passed their technical acceptance checks. M7 production deployment and M8 submission preparation are approved under feature freeze. Physical microphone, human listening, physical mobile and manual screen-reader verification remain pending.
+M0 through M6 passed their technical acceptance checks. The hackathon FAQ makes a credential-free `docker compose up` and a public repository mandatory. Public deployment is optional. The public or unlisted YouTube demo must be at most three minutes, and an investment-style idea deck is mandatory. M7 covers Compose and repository release preparation. Physical microphone, human listening, physical mobile and manual screen-reader verification remain pending.
 
 | Milestone | Scope | Depends on | Acceptance criteria | Status |
 | --- | --- | --- | --- | --- |
@@ -11,8 +11,8 @@ M0 through M6 passed their technical acceptance checks. M7 production deployment
 | M4 | Accessible, multilingual voice-first redesign | M3 | Deliver the responsive production interface, consented voice and text journeys, structured scheme and checklist views, and local and live-provider browser verification with inspected screenshots. | PASS |
 | M5 | End-to-end integration and voice reliability | M4 | Multilingual journeys work with deterministic eligibility, isolated sessions, recoverable speech and accessible alternatives. | PASS for automated and synthetic browser acceptance. Manual checks pending. |
 | M6 | Release readiness and regression verification | M5 | Tests, production browser journeys, accessibility, privacy checks and the Linux container pass. Record remaining manual and hosted checks. | PASS for local release verification. Ready for M7 review. |
-| M7 | Production deployment | M6, GitHub, Render, Vercel and runtime provider secrets | Verify public HTTPS, exact-origin CORS, deployed FFmpeg, live providers, ingress safeguards and a production Chrome voice journey. | PASS for hosted technical acceptance. Physical checks remain open. |
-| M8 | Hackathon submission preparation | M7 and final regression | README, diagrams, project description, demo script, submission checklist, production screenshots, verified URLs and passing automated checks. | PASS for technical preparation. Video recording and portal submission are pending. |
+| M7 | Hackathon Docker Compose compliance and release preparation | M6, Docker Engine and Compose. Provider keys are needed for the separate live check. | Plain `docker compose up` works from a clean copy without credentials. Verify local and live journeys, lifecycle, regression, repository hygiene and evaluator documentation. | PASS |
+| M8 | Hackathon submission | M7 and explicit approval | Prepare the investment-style idea deck and public or unlisted demo of at most three minutes, then submit through the hackathon portal with authorization. | Awaiting approval |
 
 ## M0 verification
 
@@ -141,7 +141,7 @@ Text appeared before audio in both runs. Stop and replay reused the downloaded W
 - Consented physical microphone recording, human listening and manual screen-reader verification are pending. Test a real mobile browser as part of the device check.
 - Confirm Render's trusted ingress client addresses and verify deployed HTTPS microphone access after M7 approval. No source deployment, remote configuration or hosting changes were performed in M5 or M6.
 
-## M7 and M8 release preparation
+## Earlier hosted release and submission materials
 
 - Confirmed the intended GitHub repository and Render workspace with the project owner. The public GitHub repository was empty before release. The Render workspace and Vercel team had no matching project services. [GitHub repository](https://github.com/srini526/nagrikSathi)
 - Reran the Windows backend suite with FFmpeg. All 121 tests passed with one LangChain community deprecation warning. Offline uv lock validation resolved 68 packages and the locked sync passed.
@@ -186,3 +186,22 @@ The recording total includes the clip and transcript review. The initial rollout
 
 - Complete physical microphone, human listening, smartphone and manual screen-reader checks. The hosted run used synthetic audio and an emulated viewport.
 - Demo video recording and portal submission await separate authorization.
+
+## Frontend cold-start resilience
+
+- The frontend requests `/api/health` on load and retries failed checks with backoff from one to eight seconds within a 90-second window. It waits for a successful response with `status: "ok"` before checking voice capabilities or enabling server submissions.
+- The welcome screen, language selector, bundled spoken instructions, and draft entry remain available while connecting. After a timeout, the localized retry button starts a new check. Reconnecting to the network or returning to the tab also retries without opening a duplicate check.
+- The frontend suite passed 17 tests, including five startup regressions. TypeScript and the Vite production build passed. All 121 backend tests passed.
+- Local Chrome verification exercised the built frontend at 320 CSS pixels with simulated API responses. Warm connection, a 40-second delayed health response, Hindi guide playback during startup, gated text submission, timeout, and manual recovery passed. The frontend update awaits deployment.
+
+## M7 Docker Compose and release verification
+
+- Compose v5.5.1 and Docker Engine 29.8.0 built both Linux containers on Windows. The isolated evaluator copy contained only Git-visible files and had no `.env`, provider variables, `node_modules`, Python virtual environment, or prebuilt FAISS index. Plain `docker compose up` made the backend healthy before Nginx served the frontend on `http://localhost:3000`. The backend ran as UID 10001 with FFmpeg and FFprobe. [Container status](verification/m7-compose/container-status.txt)
+- Chrome used only same-origin `/api/` requests. English, Hindi, and Marathi scheme discovery returned three verified schemes using local guidance. All three bundled spoken guides began playing. A Marathi conversation reached `potentially_eligible` for IGNOAPS and generated a checklist. The UI marked a document ready and displayed official source links. Recording and spoken replies were shown as unavailable, and the browser sent no voice requests. [Welcome](verification/m7-compose/offline-english-welcome.png) · [Checklist](verification/m7-compose/offline-marathi-checklist.png)
+- Restarted both isolated containers. The same-origin health route recovered and a previous session returned HTTP 404. The session ID was absent from service logs. `docker compose down` removed the test services and project network.
+- A separate live project used the existing private backend environment file directly. Chrome granted microphone permission on localhost with a synthetic Marathi audio fixture. Sarvam returned a transcript, the browser waited for confirmation, and the confirmed question returned a grounded IGNOAPS checklist with official citations and API status `ok`. FAISS rebuilt from an empty image. Sarvam returned a WAV and Chrome emitted a playback event. [Transcript review](verification/m7-compose/live-marathi-transcript.png) · [Playback](verification/m7-compose/live-marathi-reply.png)
+- After removing the live containers, a second clean copy started with plain `docker compose up` using the pinned frontend base image digests. The credential-free Chrome journey passed again with both provider credentials disabled and an empty FAISS cache. The final test project shut down cleanly.
+- 123 pytest and 18 Vitest tests passed. uv lock and locked sync checks, clean `npm ci`, TypeScript checking, and the separate Vercel-target Vite production build passed. The existing LangChain FAISS integration emitted one deprecation warning. New regressions covered missing and example credentials, local retrieval without FAISS or provider calls, unavailable STT/TTS, and the same-origin UI path.
+- Compared the three existing provider values with Git-visible files, reachable Git objects, both production frontend builds, Docker image configuration and history, and isolated service logs. No configured value matched. Common credential patterns and private filenames were also checked in source and history. The frontend container received none of the three provider environment variables.
+- The intended GitHub `origin` is public. The existing Vercel page and Render health returned HTTP 200. Render returned the exact approved Vercel CORS origin. The local release changes await publication. [GitHub](https://github.com/srini526/nagrikSathi) · [Vercel](https://nagriksaathi-eta.vercel.app) · [Render health](https://nagriksaathi-api.onrender.com/api/health)
+- The physical microphone, human listening, smartphone, and manual screen-reader checks remain open. The investment-style deck, demo video, and portal submission are outside M7.

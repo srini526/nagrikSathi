@@ -90,7 +90,7 @@ describe('conversation controls', () => {
     vi.stubGlobal('fetch', fetch)
     let current!: ReturnType<typeof useConversation>
     function Harness() {
-      current = useConversation('http://localhost')
+      current = useConversation('http://localhost', true)
       const t = translator(current.language)
       return <>
         <VoicePanel chat={current} t={t} onType={() => undefined} />

@@ -70,7 +70,7 @@ class Sarvam:
 
     @property
     def enabled(self) -> bool:
-        return bool(self.settings.sarvam_api_key.get_secret_value().strip())
+        return self.settings.sarvam_api_key.get_secret_value().strip() not in {'', 'replace-me'}
 
     async def _post(self, path: str, *, max_bytes: int, **payload) -> bytes:
         if not self.enabled:

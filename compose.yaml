@@ -1,0 +1,38 @@
+services:
+  backend:
+    build: ./backend
+    environment:
+      PORT: "10000"
+      CORS_ORIGINS: ${CORS_ORIGINS-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      LLM_MODEL: ${LLM_MODEL:-@cf/openai/gpt-oss-120b}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-@cf/baai/bge-m3}
+      CHAT_PROVIDER_TIMEOUT_SECONDS: ${CHAT_PROVIDER_TIMEOUT_SECONDS:-8}
+      CHAT_RETRIEVAL_TOP_K: ${CHAT_RETRIEVAL_TOP_K:-4}
+      CHAT_INDEX_DIR: ${CHAT_INDEX_DIR:-/app/.chat-index}
+      CHAT_SESSION_TTL_SECONDS: ${CHAT_SESSION_TTL_SECONDS:-1800}
+      CHAT_SESSION_CAPACITY: ${CHAT_SESSION_CAPACITY:-128}
+      CHAT_HISTORY_LIMIT: ${CHAT_HISTORY_LIMIT:-8}
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      SARVAM_STT_MODEL: ${SARVAM_STT_MODEL:-saaras:v4}
+      SARVAM_STT_MODE: ${SARVAM_STT_MODE:-codemix}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-bulbul:v3}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-priya}
+      VOICE_TIMEOUT_SECONDS: ${VOICE_TIMEOUT_SECONDS:-12}
+      VOICE_MAX_AUDIO_SECONDS: ${VOICE_MAX_AUDIO_SECONDS:-25}
+      VOICE_MAX_AUDIO_BYTES: ${VOICE_MAX_AUDIO_BYTES:-2097152}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json, urllib.request; assert json.load(urllib.request.urlopen('http://127.0.0.1:10000/api/health', timeout=2))['status'] == 'ok'"]
+      interval: 5s
+      timeout: 3s
+      start_period: 15s
+      retries: 6
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:80"

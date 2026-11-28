@@ -234,7 +234,8 @@ dialog p { margin-block-start: .8rem; }
   font-size: .94rem;
 }
 .alert svg, .degraded svg { margin-block-start: .15rem; }
-.service-alert { margin-block-end: 1rem; }
+.service-alert { align-items: center; flex-wrap: wrap; margin-block-end: 1rem; }
+.service-alert p { display: flex; gap: .6rem; flex: 1 1 16rem; margin: 0; }
 .spinner { animation: spin 900ms linear infinite; }
 @keyframes spin { to { transform: rotate(1turn); } }
 @keyframes recording { 50% { opacity: .55; } }

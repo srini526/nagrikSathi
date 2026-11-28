@@ -10,10 +10,11 @@ export function VoicePanel({ chat, t, onType }: { chat: Chat; t: Translate; onTy
   const recording = phase === 'recording'
   const ready = ['idle', 'speaking', 'synthesizing'].includes(phase)
   const busy = ['permission', 'transcribing', 'thinking', 'synthesizing'].includes(phase)
-  const available = chat.recordingSupported && voice?.transcription_available
+  const available = chat.backendReady && chat.recordingSupported && voice?.transcription_available
   const activity = phase === 'idle'
-    ? error ? undefined : !chat.recordingSupported ? t('unsupportedMic')
-      : voice === undefined ? t('speechChecking') : !available ? t('speechDown')
+    ? error || !chat.backendReady ? undefined : !chat.recordingSupported ? t('unsupportedMic')
+      : voice === undefined ? t('speechChecking')
+        : !available ? t(voice && !voice.synthesis_available ? 'speechUnavailable' : 'speechDown')
         : chat.consent ? t('idle') : t('consentFirst')
     : t(phase)
   const action = t(recording ? 'finish' : chat.transcriptionFailures >= 2 ? 'recordAgain' : 'start')
@@ -32,7 +33,8 @@ export function VoicePanel({ chat, t, onType }: { chat: Chat; t: Translate; onTy
       <p className="voice-intro">{t('voiceIntro')}</p>
       <div className="voice-interaction">
         <div className="mic-frame">
-          <button className="mic-button" type="button" aria-label={action} aria-describedby="voice-activity"
+          <button className="mic-button" type="button" aria-label={action}
+            aria-describedby={chat.backendReady ? 'voice-activity' : 'service-status'}
             disabled={!recording && (!ready || !available || !chat.consent)}
             onClick={() => void chat.record()}>
             {recording ? <Square aria-hidden="true" fill="currentColor" />
@@ -96,7 +98,7 @@ export function TranscriptReview({ chat, t }: { chat: Chat; t: Translate }) {
         onChange={(event) => chat.editTranscript(event.currentTarget.value)} />
       {error && <p className="alert" role="alert"><CircleAlert aria-hidden="true" />{t(error)}</p>}
       <div className="actions">
-        <button className="primary-button" type="submit" disabled={!reviewing || !transcript.transcript.trim()}>
+        <button className="primary-button" type="submit" disabled={!chat.backendReady || !reviewing || !transcript.transcript.trim()}>
           <Check aria-hidden="true" />{t('confirm')}
         </button>
         <button className="outline-button" type="button" disabled={!reviewing} onClick={() => void chat.record()}>
@@ -111,7 +113,7 @@ export function TranscriptReview({ chat, t }: { chat: Chat; t: Translate }) {
 export function TextComposer({ chat, t, input }: {
   chat: Chat; t: Translate; input: React.RefObject<HTMLTextAreaElement | null>
 }) {
-  const canSend = ['idle', 'speaking', 'synthesizing'].includes(chat.phase)
+  const canSend = chat.backendReady && ['idle', 'speaking', 'synthesizing'].includes(chat.phase)
   return (
     <form className="text-form" onSubmit={(event) => { event.preventDefault(); void chat.submit() }}>
       <label htmlFor="message">{t('typeInstead')}</label>

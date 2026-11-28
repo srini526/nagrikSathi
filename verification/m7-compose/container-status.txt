@@ -1,0 +1,14 @@
+NAME                              IMAGE                           COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+m7-compose-evaluator-backend-1    m7-compose-evaluator-backend    "sh -c 'exec uvicorn…"   backend    2 minutes ago   Up 2 minutes (healthy)   10000/tcp
+m7-compose-evaluator-frontend-1   m7-compose-evaluator-frontend   "/docker-entrypoint.…"   frontend   2 minutes ago   Up 2 minutes             127.0.0.1:3000->80/tcp
+Restart: same-origin health recovered in 2.28 seconds after restart returned and the previous session returned HTTP 404. Session ID absent from logs.
+Shutdown: docker compose down removed both project containers and the project network.
+NAME                                   IMAGE                                COMMAND                  SERVICE    CREATED         STATUS                   PORTS
+m7-compose-provider-check-backend-1    m7-compose-provider-check-backend    "sh -c 'exec uvicorn…"   backend    7 seconds ago   Up 6 seconds (healthy)   10000/tcp
+m7-compose-provider-check-frontend-1   m7-compose-provider-check-frontend   "/docker-entrypoint.…"   frontend   7 seconds ago   Up Less than a second    127.0.0.1:3000->80/tcp
+Final plain docker compose up after the live check:
+NAME                          IMAGE                       COMMAND                  SERVICE    CREATED              STATUS                        PORTS
+m7-compose-final-backend-1    m7-compose-final-backend    "sh -c 'exec uvicorn…"   backend    About a minute ago   Up About a minute (healthy)   10000/tcp
+m7-compose-final-frontend-1   m7-compose-final-frontend   "/docker-entrypoint.…"   frontend   About a minute ago   Up 56 seconds                 127.0.0.1:3000->80/tcp
+Final Chrome credential-free journey passed again, with provider settings blank and FAISS cache empty.
+Final isolated project shut down.

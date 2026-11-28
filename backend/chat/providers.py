@@ -64,7 +64,7 @@ class WorkersAI:
         self.token = settings.cloudflare_api_token
         self.base_url = (
             f'https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1'
-            if re.fullmatch(r'[a-fA-F0-9]{32}', account) and self.token.get_secret_value().strip()
+            if re.fullmatch(r'[a-fA-F0-9]{32}', account) and self.token.get_secret_value().strip() not in {'', 'replace-me'}
             else None
         )
 

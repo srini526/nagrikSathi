@@ -13,7 +13,7 @@ type VoiceStatus = {
 
 type Transcript = { transcript: string; language?: Language }
 type Phase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'confirming' | 'thinking' | 'synthesizing' | 'speaking'
-type Issue = Extract<CopyKey, 'serviceSetup' | 'network' | 'speechError' | 'chatError' | 'privateAudio' |
+type Issue = Extract<CopyKey, 'network' | 'speechError' | 'chatError' | 'privateAudio' |
   'tooLong' | 'unsupportedMic' | 'unclear' | 'audioExpired' | 'denied' | 'microphoneError' | 'playbackError'>
 
 class ApiError extends Error {
@@ -37,7 +37,7 @@ function issueFor(cause: unknown, action: 'chat' | 'transcribe' | 'synthesize'):
   return 'speechError'
 }
 
-export function useConversation(apiUrl: string | undefined) {
+export function useConversation(apiUrl: string | undefined, backendReady: boolean) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [voice, setVoice] = useState<VoiceStatus | null | undefined>(apiUrl ? undefined : null)
   const [voiceCheck, setVoiceCheck] = useState(0)
@@ -91,7 +91,7 @@ export function useConversation(apiUrl: string | undefined) {
   }
 
   useEffect(() => {
-    if (!apiUrl) return
+    if (!apiUrl || !backendReady) return
     const controller = new AbortController()
     const timeout = window.setTimeout(() => {
       controller.abort()
@@ -108,7 +108,7 @@ export function useConversation(apiUrl: string | undefined) {
       window.clearTimeout(timeout)
       controller.abort()
     }
-  }, [apiUrl, voiceCheck])
+  }, [apiUrl, backendReady, voiceCheck])
 
   useEffect(() => () => {
     operation.current?.abort()
@@ -119,7 +119,7 @@ export function useConversation(apiUrl: string | undefined) {
   }, [apiUrl, player, guidePlayer])
 
   function retryVoiceStatus() {
-    if (!apiUrl || voice !== null) return
+    if (!apiUrl || !backendReady || voice !== null) return
     setVoice(undefined)
     setVoiceCheck((check) => check + 1)
   }
@@ -210,7 +210,7 @@ export function useConversation(apiUrl: string | undefined) {
     }
     if ((operation.current && operation.current !== synthesisOperation.current) ||
         !['idle', 'speaking', 'synthesizing', 'confirming'].includes(phase) ||
-        !consent || !voice?.transcription_available) return
+        !backendReady || !consent || !voice?.transcription_available) return
     if (phase === 'speaking' || phase === 'synthesizing') stop()
     if (phase === 'confirming') discardTranscript()
     stopGuide()
@@ -291,10 +291,7 @@ export function useConversation(apiUrl: string | undefined) {
     const fromVoice = phase === 'confirming'
     const message = (suggestion ?? (fromVoice ? transcript?.transcript : draft))?.trim()
     if ((!fromVoice && !['idle', 'speaking', 'synthesizing'].includes(phase)) || !message || message.length > 1200) return
-    if (!apiUrl) {
-      setError('serviceSetup')
-      return
-    }
+    if (!backendReady) return
     if (phase === 'speaking' || phase === 'synthesizing') stop()
     stopGuide()
     const controller = begin('thinking')
@@ -368,7 +365,7 @@ export function useConversation(apiUrl: string | undefined) {
     stopGuide()
     if (player.ready) {
       playAudio()
-    } else {
+    } else if (backendReady) {
       const controller = begin('synthesizing')
       if (controller) void synthesize(reply, controller)
     }
@@ -411,9 +408,9 @@ export function useConversation(apiUrl: string | undefined) {
   }
 
   return {
-    phase, voice, consent, setConsent, elapsed, draft, setDraft, transcript, editTranscript, turns, audioReady,
+    phase, backendReady, voice, consent, setConsent, elapsed, draft, setDraft, transcript, editTranscript, turns, audioReady,
     language, changeLanguage, error, expired, sessionVersion, record, submit, play, stop, reset,
     guidePlaying, toggleGuide, discardTranscript, cancelRecording, recordingSupported: canRecord(),
-    transcriptionFailures, retryVoiceStatus, canRetryVoice: Boolean(apiUrl && voice === null && canRecord()),
+    transcriptionFailures, retryVoiceStatus, canRetryVoice: Boolean(backendReady && voice === null && canRecord()),
   }
 }

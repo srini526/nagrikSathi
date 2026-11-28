@@ -11,10 +11,10 @@ import { SchemeInformation, type ChecklistProgress } from './scheme-information'
 import { languageNames, translator, type CopyKey, type Translate } from './language'
 import type { Language } from './contracts'
 import { useConversation } from './use-conversation'
+import { useBackendHealth } from './use-backend-health'
 import { TextComposer, TranscriptReview, VoicePanel } from './voice-panel'
 import './style.css'
 
-const apiUrl = import.meta.env.VITE_API_URL?.trim().replace(/\/+$/, '')
 const suggestions = [
   { label: 'find', message: 'findText', Icon: Compass },
   { label: 'check', message: 'checkText', Icon: ClipboardCheck },
@@ -71,29 +71,13 @@ function Header({ chat, t, large, onTextSize }: {
   )
 }
 
-function useHealth() {
-  const [health, setHealth] = useState<'offline' | 'online'>()
-  useEffect(() => {
-    if (!apiUrl) return
-    const controller = new AbortController()
-    const timeout = window.setTimeout(() => controller.abort(), 5000)
-    fetch(apiUrl + '/api/health', { cache: 'no-store', signal: controller.signal })
-      .then(async (response) => {
-        if (!response.ok || (await response.json()).status !== 'ok') throw new Error('Health failure')
-        setHealth('online')
-      })
-      .catch(() => setHealth('offline'))
-      .finally(() => window.clearTimeout(timeout))
-    return () => { controller.abort(); window.clearTimeout(timeout) }
-  }, [])
-  return health
-}
-
-function App() {
-  const chat = useConversation(apiUrl)
+export function App({ apiUrl }: { apiUrl?: string }) {
+  const configuredApiUrl = import.meta.env.VITE_API_URL?.trim()
+  apiUrl ??= configuredApiUrl === '/' ? window.location.origin : configuredApiUrl?.replace(/\/+$/, '')
+  const { health, retry } = useBackendHealth(apiUrl)
+  const chat = useConversation(apiUrl, health === 'ready')
   const { language, turns, phase, sessionVersion } = chat
   const t = translator(language)
-  const health = useHealth()
   const input = useRef<HTMLTextAreaElement>(null)
   const latestTurn = useRef<HTMLElement>(null)
   const follow = useRef(true)
@@ -106,9 +90,7 @@ function App() {
   const [printId, setPrintId] = useState<number>()
   const active = turns.length > 0
   const newestId = turns.at(-1)?.id
-  const idleForInput = ['idle', 'speaking', 'synthesizing'].includes(phase)
-  const networkProblem = !apiUrl ? t('serviceSetup')
-    : health === 'offline' && !chat.voice && !active ? t('serviceDown') : undefined
+  const idleForInput = chat.backendReady && ['idle', 'speaking', 'synthesizing'].includes(phase)
   if (checklistState.session !== sessionVersion) {
     setChecklistState({ session: sessionVersion, progress: {} })
     setPrintId(undefined)
@@ -176,7 +158,13 @@ function App() {
         <div className="sr-only" role="status" aria-atomic="true" lang={turns.at(-1)?.reply.message.language}>
           {turns.at(-1)?.reply.message.display_text}
         </div>
-        {networkProblem && <p className="alert service-alert" role="status"><CircleAlert aria-hidden="true" />{networkProblem}</p>}
+        {health !== 'ready' && <div className="alert service-alert">
+          <p id="service-status" role="status" aria-atomic="true">
+            {health === 'connecting' ? <LoaderCircle className="spinner" aria-hidden="true" /> : <CircleAlert aria-hidden="true" />}
+            {t(health === 'connecting' ? 'connecting' : health === 'unavailable' ? 'serviceDown' : 'serviceSetup')}
+          </p>
+          {health === 'unavailable' && <button className="outline-button" type="button" onClick={retry}>{t('retry')}</button>}
+        </div>}
         <div className="workspace">
           {!active && <div className="welcome">
             <h1>{t('greeting')}</h1>
@@ -253,4 +241,5 @@ function App() {
   )
 }
 
-createRoot(document.getElementById('root')!).render(<App />)
+const root = document.getElementById('root')
+if (root) createRoot(root).render(<App />)
