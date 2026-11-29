@@ -128,7 +128,9 @@ The local development settings are in [backend/.env.example](backend/.env.exampl
 
 ## Verification
 
-See the [M7.1 verification record](PLAN.md#m71-conversational-intelligence-navigation-and-voice-verification) for the current regression totals, Marathi transcripts, and live provider timings. The table below describes the M7 release baseline.
+The final M7.2 application release passed a fresh public-clone `docker compose up` without credentials, including the English, Hindi and Marathi welcome screens, local preliminary eligibility, reset and session expiry. All 146 backend and 29 frontend tests passed, along with TypeScript checking and production builds. Vercel and Render served the verified application release, and a bounded production Marathi chat and reset passed. [Application release commit](https://github.com/srini526/nagrikSathi/commit/48830012dcb85bf4287151feb1afa495f591cae3) · [Final verification record](PLAN.md#final-release-verification)
+
+The table below describes the M7 release baseline. The M7.1 record includes the before-and-after Marathi transcripts and provider timings. [M7.1 verification record](PLAN.md#m71-conversational-intelligence-navigation-and-voice-verification)
 
 | Check | Recorded result |
 | --- | --- |
