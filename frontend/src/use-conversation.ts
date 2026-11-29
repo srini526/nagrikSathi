@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import type { ChatReply, Language, SubmittedReply, Turn } from './contracts'
-import { initialLanguage, type CopyKey } from './language'
+import { initialLanguage, readPreference, savePreference, type CopyKey } from './language'
 import { canRecord, RecordingError, ReplyAudio, startRecording } from './media'
 
 type VoiceStatus = {
@@ -15,6 +16,7 @@ type Transcript = { transcript: string; language?: Language; auto_submit_safe?: 
 type Phase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'confirming' | 'thinking' | 'synthesizing' | 'speaking'
 type Issue = Extract<CopyKey, 'network' | 'speechError' | 'chatError' | 'privateAudio' |
   'tooLong' | 'unsupportedMic' | 'unclear' | 'audioExpired' | 'denied' | 'microphoneError' | 'playbackError'>
+const DEFAULT_TTL_SECONDS = 1800
 
 class ApiError extends Error {
   constructor(readonly status: number, readonly detail: string) {
@@ -54,13 +56,21 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   const [turns, setTurns] = useState<Turn[]>([])
   const [audioReady, setAudioReady] = useState(false)
   const [guidePlaying, setGuidePlaying] = useState(false)
-  const [language, setLanguage] = useState(() => initialLanguage(navigator.language))
+  const [language, setLanguage] = useState(() => {
+    const saved = readPreference('language')
+    return saved === 'mr' || saved === 'hi' || saved === 'en' ? saved : initialLanguage(navigator.language)
+  })
   const [error, setError] = useState<Issue>()
-  const [expired, setExpired] = useState(false)
+  const [expired, setExpired] = useState<'expired' | 'sessionLost'>()
   const [sessionVersion, setSessionVersion] = useState(0)
+  const [clearVersion, setClearVersion] = useState(0)
   const operation = useRef<AbortController>(null)
   const synthesisOperation = useRef<AbortController>(null)
   const conversationId = useRef<string>(null)
+  const ttl = useRef(DEFAULT_TTL_SECONDS)
+  const deadline = useRef<number>(0)
+  const idleTimer = useRef<number | undefined>(undefined)
+  const statusCheck = useRef<AbortController>(null)
   const recording = useRef<Awaited<ReturnType<typeof startRecording>>>(null)
   const turnId = useRef(0)
   const navigation = useRef(0)
@@ -122,6 +132,8 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     operation.current = null
     synthesisOperation.current = null
     window.clearInterval(autoSend.current)
+    window.clearTimeout(idleTimer.current)
+    statusCheck.current?.abort()
     player.clear()
     guidePlayer.clear()
   }, [apiUrl, player, guidePlayer])
@@ -156,6 +168,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     stopGuide()
     stopAutoSend()
     setLanguage(next)
+    savePreference('language', next)
   }
 
   function toggleGuide() {
@@ -173,14 +186,14 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }
 
   async function transcribe(audio: Blob, controller: AbortController) {
-    if (operation.current !== controller) return
+    if (operation.current !== controller || checkExpiry()) return
     recording.current = null
     setPhase('transcribing')
     try {
       const result = await request<Transcript>('voice/transcribe', controller.signal, (res) => res.json(), {
         method: 'POST', headers: { 'Content-Type': audio.type }, body: audio,
       })
-      if (operation.current !== controller) return
+      if (operation.current !== controller || checkExpiry()) return
       if (!result.transcript?.trim()) throw new ApiError(422, '')
       setTranscript(result)
       setTranscriptionFailures(0)
@@ -227,6 +240,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }
 
   async function record() {
+    if (checkExpiry()) return
     if (phase === 'recording') {
       recording.current?.stop()
       return
@@ -239,6 +253,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     stopGuide()
     const controller = begin('permission')
     if (!controller) return
+    if (!deadline.current) renewDeadline()
     setElapsed(0)
     try {
       const active = await startRecording({
@@ -257,7 +272,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
           finish(controller)
         },
       })
-      if (operation.current === controller) {
+      if (operation.current === controller && !checkExpiry()) {
         recording.current = active
         setPhase('recording')
       }
@@ -288,7 +303,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conversation_id: result.message.conversation_id, response_id: result.voiceId }),
       })
-      if (operation.current !== controller) return
+      if (operation.current !== controller || checkExpiry()) return
       if (audio.type !== 'audio/wav' || !audio.size) throw new Error('Invalid spoken audio')
       player.load(audio)
       setAudioReady(true)
@@ -296,6 +311,11 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       playAudio()
     } catch (cause) {
       if (operation.current !== controller) return
+      if (cause instanceof ApiError && (cause.status === 410 ||
+          (cause.status === 404 && cause.detail.startsWith('Conversation not found')))) {
+        clearSession(cause.status === 410 ? 'expired' : 'sessionLost')
+        return
+      }
       setError(issueFor(cause, 'synthesize'))
       finish(controller)
     } finally {
@@ -311,6 +331,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }
 
   async function submit(suggestion?: string) {
+    if (checkExpiry()) return
     if (operation.current && operation.current !== synthesisOperation.current) return
     const fromVoice = phase === 'confirming'
     const message = (suggestion ?? (fromVoice ? transcript?.transcript : draft))?.trim()
@@ -321,20 +342,26 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     stopGuide()
     const controller = begin('thinking')
     if (!controller) return
+    if (!deadline.current) renewDeadline()
+    setExpired(undefined)
     const signal = controller.signal
     const startedIn = navigation.current
     player.stop()
 
     async function send() {
       if (!conversationId.current) {
-        const { conversation_id: id } = await request<{ conversation_id: string }>(
+        const { conversation_id: id, expires_in_seconds: seconds } = await request<{
+          conversation_id: string; expires_in_seconds: number
+        }>(
           'conversations', signal, (res) => res.json(), { method: 'POST' },
         )
-        if (operation.current !== controller) {
+        if (operation.current !== controller || checkExpiry()) {
           deleteSession(id)
           throw new Error('Conversation changed')
         }
         conversationId.current = id
+        ttl.current = Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_TTL_SECONDS
+        renewDeadline()
       }
       return request<SubmittedReply>('chat', signal, async (res) => ({
         message: await res.json() as ChatReply, voiceId: res.headers.get('X-Voice-Response-Id'),
@@ -346,21 +373,9 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     }
 
     try {
-      let result: SubmittedReply
-      try {
-        result = await send()
-      } catch (cause) {
-        if (operation.current !== controller) return
-        if (!(cause instanceof ApiError) || ![404, 410].includes(cause.status)) throw cause
-        conversationId.current = null
-        player.clear()
-        setAudioReady(false)
-        setTurns([])
-        setSessionVersion((version) => version + 1)
-        setExpired(true)
-        result = await send()
-      }
-      if (operation.current !== controller) return
+      const result = await send()
+      if (operation.current !== controller || checkExpiry()) return
+      renewDeadline()
       const turn = { id: ++turnId.current, input: result.message.status === 'rejected' ? null : message, language, reply: result }
       const resetRequested = result.message.intent === 'reset_conversation'
       const confirmReset = result.message.intent === 'confirm_reset_conversation'
@@ -370,13 +385,14 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       setTranscript(undefined)
       if (result.message.language !== language && result.message.status !== 'rejected') {
         setLanguage(result.message.language)
+        savePreference('language', result.message.language)
       }
       if (confirmReset && navigation.current === startedIn) setResetPrompt(true)
       if (resetRequested || result.message.applicant_changed) {
         setSessionVersion((version) => version + 1)
       }
       if (resetRequested) {
-        setExpired(false)
+        setExpired(undefined)
         setDraft('')
       } else if (!suggestion && !fromVoice) {
         setDraft((current) => current.trim() === message ? '' : current)
@@ -388,12 +404,17 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       }
     } catch (cause) {
       if (signal.aborted) return
+      if (cause instanceof ApiError && [404, 410].includes(cause.status)) {
+        clearSession(cause.status === 410 ? 'expired' : 'sessionLost')
+        return
+      }
       setError(issueFor(cause, 'chat'))
       finish(controller, fromVoice && navigation.current === startedIn ? 'confirming' : 'idle')
     }
   }
 
   function play() {
+    if (checkExpiry()) return
     if (phase !== 'idle' || operation.current || !reply?.voiceId) return
     stopGuide()
     if (player.ready) {
@@ -436,9 +457,14 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     setPhase('idle')
   }
 
-  function reset() {
+  function clearSession(reason?: 'expired' | 'sessionLost', remove = true) {
     const id = conversationId.current
     conversationId.current = null
+    deadline.current = 0
+    ttl.current = DEFAULT_TTL_SECONDS
+    window.clearTimeout(idleTimer.current)
+    statusCheck.current?.abort()
+    statusCheck.current = null
     operation.current?.abort()
     operation.current = null
     synthesisOperation.current = null
@@ -455,10 +481,49 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     setAudioReady(false)
     setError(undefined)
     setTranscriptionFailures(0)
-    setExpired(false)
+    setExpired(reason)
     setSessionVersion((version) => version + 1)
+    setClearVersion((version) => version + 1)
+    if (id && remove) deleteSession(id)
+  }
+
+  function reset() {
+    clearSession()
     retryVoiceStatus()
-    if (id) deleteSession(id)
+  }
+
+  function checkExpiry(): boolean {
+    if (!deadline.current || Date.now() < deadline.current) return false
+    clearSession('expired')
+    return true
+  }
+
+  function renewDeadline() {
+    window.clearTimeout(idleTimer.current)
+    deadline.current = Date.now() + ttl.current * 1000
+    function wait() {
+      if (!checkExpiry() && deadline.current) {
+        idleTimer.current = window.setTimeout(wait, Math.max(0, deadline.current - Date.now()))
+      }
+    }
+    idleTimer.current = window.setTimeout(wait, ttl.current * 1000)
+  }
+
+  async function checkSession() {
+    const id = conversationId.current
+    if (checkExpiry() || !id || !apiUrl || statusCheck.current) return
+    const controller = new AbortController()
+    statusCheck.current = controller
+    try {
+      await request('conversations/' + encodeURIComponent(id), controller.signal, async () => undefined)
+    } catch (cause) {
+      if (!controller.signal.aborted && conversationId.current === id &&
+          cause instanceof ApiError && [404, 410].includes(cause.status)) {
+        clearSession(cause.status === 410 ? 'expired' : 'sessionLost')
+      }
+    } finally {
+      if (statusCheck.current === controller) statusCheck.current = null
+    }
   }
 
   function editTranscript(value: string) {
@@ -467,11 +532,46 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }
 
   const submitCurrent = useRef(submit)
-  useEffect(() => { submitCurrent.current = submit })
+  const lifecycle = useRef({ checkSession, clearSession, checkExpiry })
+  useEffect(() => {
+    submitCurrent.current = submit
+    lifecycle.current = { checkSession, clearSession, checkExpiry }
+  })
+  useEffect(() => {
+    const focus = () => { void lifecycle.current.checkSession() }
+    const visibility = () => { if (document.visibilityState === 'visible') focus() }
+    const hide = () => {
+      if (deadline.current || operation.current) {
+        flushSync(() => {
+          if (!lifecycle.current.checkExpiry()) lifecycle.current.clearSession(undefined, false)
+        })
+      }
+    }
+    const show = (event: PageTransitionEvent) => {
+      if (event.persisted && deadline.current) {
+        flushSync(() => {
+          if (!lifecycle.current.checkExpiry()) lifecycle.current.clearSession(undefined, false)
+        })
+      }
+      focus()
+    }
+    window.addEventListener('focus', focus)
+    document.addEventListener('visibilitychange', visibility)
+    window.addEventListener('pagehide', hide)
+    window.addEventListener('pageshow', show)
+    return () => {
+      window.removeEventListener('focus', focus)
+      document.removeEventListener('visibilitychange', visibility)
+      window.removeEventListener('pagehide', hide)
+      window.removeEventListener('pageshow', show)
+    }
+  }, [])
 
   return {
-    phase, backendReady, voice, consent, setConsent, elapsed, audioBar, draft, setDraft, transcript, editTranscript, turns, audioReady,
-    language, changeLanguage, error, expired, sessionVersion, record, submit, play, stop, reset,
+    phase, backendReady, voice, consent, setConsent, elapsed, audioBar, draft,
+    setDraft: (value: string) => { if (!deadline.current && value) renewDeadline(); setDraft(value) },
+    transcript, editTranscript, turns, audioReady,
+    language, changeLanguage, error, expired, sessionVersion, clearVersion, record, submit, play, stop, reset,
     autoReview, setAutoReview: (enabled: boolean) => {
       autoReviewEnabled.current = enabled
       setAutoReview(enabled)

@@ -6,6 +6,7 @@ from .sessions import VOICE_RESPONSE_HEADER, SessionExpired, SessionNotFound, Se
 
 router = APIRouter(prefix='/api')
 SESSION_ERRORS = {404: {'description': 'Unknown, deleted or evicted conversation'}, 410: {'description': 'Expired conversation'}}
+NO_STORE = {'Cache-Control': 'no-store'}
 
 
 @router.post('/conversations', status_code=201, responses={503: {'description': 'All conversation slots are in use'}})
@@ -24,16 +25,31 @@ async def chat(body: ChatRequest, request: Request, response: Response) -> ChatR
     try:
         async with request.app.state.chat_sessions.use(body.conversation_id) as session:
             context, reply = await request.app.state.chat_graph.turn(body, session.context)
+            request.app.state.chat_sessions.require(body.conversation_id)
             session.context = context
+            previous = session.voice_reply
             if response_id := session.set_voice_reply(reply):
                 response.headers[VOICE_RESPONSE_HEADER] = response_id
+            if previous and previous != session.voice_reply:
+                request.app.state.voice.discard_audio(previous.id)
             return reply
     except SessionExpired:
-        raise HTTPException(410, 'Conversation expired. Start a new conversation.') from None
+        raise HTTPException(410, 'Conversation expired. Start a new conversation.', headers=NO_STORE) from None
     except SessionNotFound:
-        raise HTTPException(404, 'Conversation not found. Start a new conversation.') from None
+        raise HTTPException(404, 'Conversation not found. Start a new conversation.', headers=NO_STORE) from None
     except (GraphRecursionError, ValueError):
         raise HTTPException(503, 'Conversation processing is temporarily unavailable.') from None
+
+
+@router.get('/conversations/{conversation_id}', status_code=204, responses=SESSION_ERRORS)
+async def conversation_status(conversation_id: ConversationID, request: Request) -> Response:
+    try:
+        request.app.state.chat_sessions.require(conversation_id)
+    except SessionExpired:
+        raise HTTPException(410, 'Conversation expired.', headers=NO_STORE) from None
+    except SessionNotFound:
+        raise HTTPException(404, 'Conversation not found.', headers=NO_STORE) from None
+    return Response(status_code=204, headers=NO_STORE)
 
 
 @router.delete('/conversations/{conversation_id}', status_code=204, responses=SESSION_ERRORS)

@@ -68,14 +68,18 @@ class VoiceService:
             self.active -= 1
 
     async def speak(self, reply: VoiceReply) -> bytes:
-        # The caller holds the conversation lock while authorizing and filling the cache.
         if reply.id not in self.replies:
-            audio = await self.provider.synthesize(reply.text, reply.language)
-            self.replies[reply.id] = audio
-            if len(self.replies) > CACHED_REPLIES:
-                self.replies.popitem(last=False)
-        self.replies.move_to_end(reply.id)
+            return await self.provider.synthesize(reply.text, reply.language)
         return self.replies[reply.id]
+
+    def cache_audio(self, reply: VoiceReply, audio: bytes) -> None:
+        self.replies[reply.id] = audio
+        self.replies.move_to_end(reply.id)
+        if len(self.replies) > CACHED_REPLIES:
+            self.replies.popitem(last=False)
+
+    def discard_audio(self, response_id: str) -> None:
+        self.replies.pop(response_id, None)
 
 
 def voice_http_error(error: VoiceError) -> HTTPException:
@@ -143,11 +147,12 @@ async def synthesize(body: SynthesisRequest, request: Request) -> Response:
         with voice.limit(request):
             # Bound time spent behind a chat turn as well as the provider request itself.
             async with asyncio.timeout(voice.provider.settings.voice_timeout_seconds + 2):
-                async with request.app.state.chat_sessions.use(body.conversation_id) as session:
+                async with request.app.state.chat_sessions.use(body.conversation_id, touch=False) as session:
                     reply = session.voice_reply
                     if reply is None or reply.id != body.response_id:
                         raise HTTPException(404, 'The spoken reply is no longer available.', headers=NO_STORE)
                     audio = await voice.speak(reply)
+                voice.cache_audio(reply, audio)
     except SessionExpired:
         raise HTTPException(410, 'Conversation expired. Start a new conversation.', headers=NO_STORE) from None
     except SessionNotFound:

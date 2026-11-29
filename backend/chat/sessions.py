@@ -2,6 +2,7 @@ import asyncio
 import secrets
 import time
 from contextlib import asynccontextmanager
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .graph import new_context
@@ -38,6 +39,7 @@ class Session:
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     reservations: int = 0
     voice_reply: VoiceReply | None = None
+    expiry: asyncio.TimerHandle | None = None
 
     def set_voice_reply(self, response: ChatResponse) -> str | None:
         if response.status == 'rejected':
@@ -52,50 +54,67 @@ class Session:
 
 class Sessions:
     # All bookkeeping runs on the FastAPI event loop, before any await.
-    def __init__(self, settings: Settings):
+    def __init__(self, settings: Settings, discard_audio: Callable[[str], None] = lambda _: None):
         self.ttl = settings.chat_session_ttl_seconds
         self.capacity = settings.chat_session_capacity
         self._sessions: dict[str, Session] = {}
+        self.discard_audio = discard_audio
+
+    def _remove(self, key: str) -> Session | None:
+        session = self._sessions.pop(key, None)
+        if session:
+            if session.expiry:
+                session.expiry.cancel()
+            if session.voice_reply:
+                self.discard_audio(session.voice_reply.id)
+        return session
+
+    def _renew(self, key: str, session: Session) -> None:
+        if session.expiry:
+            session.expiry.cancel()
+        session.touched_at = time.monotonic()
+        session.expiry = asyncio.get_running_loop().call_later(self.ttl, self._remove, key)
+
+    def require(self, key: str) -> Session:
+        session = self._sessions.get(key)
+        if session is None:
+            raise SessionNotFound
+        if time.monotonic() - session.touched_at >= self.ttl:
+            self._remove(key)
+            raise SessionExpired
+        return session
 
     def create(self) -> str:
         now = time.monotonic()
         for key, session in list(self._sessions.items()):
-            if not session.reservations and now - session.touched_at >= self.ttl:
-                del self._sessions[key]
+            if now - session.touched_at >= self.ttl:
+                self._remove(key)
         if len(self._sessions) >= self.capacity:
             idle = [(session.touched_at, key) for key, session in self._sessions.items() if not session.reservations]
             if not idle:
                 raise SessionsBusy
-            del self._sessions[min(idle)[1]]
+            self._remove(min(idle)[1])
         key = secrets.token_urlsafe(24)
         while key in self._sessions:
             key = secrets.token_urlsafe(24)
         self._sessions[key] = Session(now)
+        self._renew(key, self._sessions[key])
         return key
 
     @asynccontextmanager
-    async def use(self, key: str):
-        session = self._sessions.get(key)
-        if session is None:
-            raise SessionNotFound
-        if not session.reservations and time.monotonic() - session.touched_at >= self.ttl:
-            del self._sessions[key]
-            raise SessionExpired
+    async def use(self, key: str, *, touch: bool = True):
+        session = self.require(key)
         session.reservations += 1
         try:
             async with session.lock:
-                if self._sessions.get(key) is not session:
-                    raise SessionNotFound
+                self.require(key)
                 yield session
-                if self._sessions.get(key) is not session:
-                    raise SessionNotFound
-                session.touched_at = time.monotonic()
+                self.require(key)
+                if touch:
+                    self._renew(key, session)
         finally:
             session.reservations -= 1
 
     async def delete(self, key: str) -> None:
-        session = self._sessions.pop(key, None)
-        if session is None:
-            raise SessionNotFound
-        if not session.reservations and time.monotonic() - session.touched_at >= self.ttl:
-            raise SessionExpired
+        self.require(key)
+        self._remove(key)

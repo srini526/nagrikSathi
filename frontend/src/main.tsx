@@ -8,7 +8,7 @@ import {
 import '@fontsource-variable/noto-sans'
 import '@fontsource-variable/noto-sans-devanagari'
 import { SchemeInformation, type ChecklistProgress } from './scheme-information'
-import { languageNames, translator, type CopyKey, type Translate } from './language'
+import { languageNames, readPreference, savePreference, translator, type CopyKey, type Translate } from './language'
 import type { Language } from './contracts'
 import { useConversation } from './use-conversation'
 import { useBackendHealth } from './use-backend-health'
@@ -152,10 +152,11 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const focusEvidence = useRef(false)
   const follow = useRef(true)
   const composerRequested = useRef(false)
-  const [large, setLarge] = useState(false)
+  const [large, setLarge] = useState(() => readPreference('largerText') === 'true')
   const [showText, setShowText] = useState(false)
   const [view, setView] = useState<'welcome' | 'voice' | 'text'>('welcome')
   const resumeView = useRef<'voice' | 'text'>('text')
+  const [lastClear, setLastClear] = useState(chat.clearVersion)
   const [checklistState, setChecklistState] = useState<{ session: number; progress: ChecklistProgress }>({
     session: sessionVersion, progress: {},
   })
@@ -167,6 +168,11 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   if (checklistState.session !== sessionVersion) {
     setChecklistState({ session: sessionVersion, progress: {} })
     setPrintId(undefined)
+  }
+  if (lastClear !== chat.clearVersion) {
+    setLastClear(chat.clearVersion)
+    setView('welcome')
+    setShowText(false)
   }
 
   useEffect(() => {
@@ -272,7 +278,10 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   return (
     <>
       <a className="skip-link" href="#main">{t('skip')}</a>
-      <Header chat={chat} t={t} large={large} onTextSize={setLarge} onHome={home} onReset={reset} />
+      <Header chat={chat} t={t} large={large} onTextSize={(enabled) => {
+        setLarge(enabled)
+        savePreference('largerText', String(enabled))
+      }} onHome={home} onReset={reset} />
       <dialog ref={resetDialog} aria-labelledby="reset-heading" onClose={chat.dismissReset}>
         <h2 id="reset-heading">{t('confirmNew')}</h2>
         <p>{t('resetNote')}</p>
@@ -292,6 +301,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
           </p>
           {health === 'unavailable' && <button className="outline-button" type="button" onClick={retry}>{t('retry')}</button>}
         </div>}
+        {chat.expired && <p className="alert" role="status"><Info aria-hidden="true" />{t(chat.expired)}</p>}
         <div className="workspace">
           {view === 'welcome' && <div className="welcome">
             <h1>{t('greeting')}</h1>
@@ -328,7 +338,6 @@ export function App({ apiUrl }: { apiUrl?: string }) {
             {active && (
               <section className="conversation" aria-labelledby="conversation-title">
                 <h1 id="conversation-title">{t('history')}</h1>
-                {chat.expired && <p className="alert" role="status"><Info aria-hidden="true" />{t('expired')}</p>}
                 {turns.map((turn) => {
                   const latest = turn.id === newestId
                   const { message } = turn.reply

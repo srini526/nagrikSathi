@@ -8,6 +8,14 @@ export function initialLanguage(browserLanguage: string): Language {
   return language === 'mr' || language === 'hi' ? language : 'en'
 }
 
+export function readPreference(key: 'language' | 'largerText'): string | null {
+  try { return localStorage.getItem('nagriksaathi.' + key) } catch { return null }
+}
+
+export function savePreference(key: 'language' | 'largerText', value: string) {
+  try { localStorage.setItem('nagriksaathi.' + key, value) } catch { /* Browser storage is optional. */ }
+}
+
 type Translation = readonly [english: string, marathi: string, hindi: string]
 
 export const copy = {
@@ -112,7 +120,8 @@ export const copy = {
   ready: ['Required documents ready', 'आवश्यक कागदपत्रे तयार', 'ज़रूरी दस्तावेज़ तैयार'],
   print: ['Print or save checklist', 'यादी छापा किंवा जतन करा', 'सूची प्रिंट या सेव करें'],
   back: ['Return to conversation', 'संवादाकडे परत जा', 'बातचीत पर लौटें'],
-  expired: ['The previous conversation ended. A new one has started. Share any earlier eligibility details again if needed.', 'मागील संवाद संपला. नवीन संवाद सुरू झाला आहे. गरज असल्यास पात्रतेची माहिती पुन्हा सांगा.', 'पिछली बातचीत खत्म हो गई। नई बातचीत शुरू हुई है। ज़रूरत हो तो पात्रता की जानकारी फिर दें।'],
+  expired: ['Your conversation ended after a period of inactivity. You can start a new conversation.', 'काही वेळ संवाद न झाल्यामुळे तो संपला. तुम्ही नवीन संवाद सुरू करू शकता.', 'कुछ समय तक बातचीत न होने से वह समाप्त हो गई। आप नई बातचीत शुरू कर सकते हैं।'],
+  sessionLost: ['The previous conversation is no longer available. You can start a new conversation.', 'मागील संवाद आता उपलब्ध नाही. तुम्ही नवीन संवाद सुरू करू शकता.', 'पिछली बातचीत अब उपलब्ध नहीं है। आप नई बातचीत शुरू कर सकते हैं।'],
   denied: ['Microphone access was denied. Allow access in your browser or type your question.', 'मायक्रोफोनची परवानगी मिळाली नाही. ब्राउझरमध्ये परवानगी द्या किंवा प्रश्न लिहा.', 'माइक्रोफ़ोन की अनुमति नहीं मिली। ब्राउज़र में अनुमति दें या सवाल लिखें।'],
   unsupportedMic: ['This browser cannot record in a supported format. You can type your question.', 'या ब्राउझरमध्ये योग्य स्वरूपात ध्वनिमुद्रण करता येत नाही. तुम्ही प्रश्न लिहू शकता.', 'इस ब्राउज़र में समर्थित फ़ॉर्मैट में रिकॉर्डिंग नहीं हो सकती। आप सवाल लिख सकते हैं।'],
   microphoneError: ['Could not use the microphone. Check your device or type your question.', 'मायक्रोफोन वापरता आला नाही. उपकरण तपासा किंवा प्रश्न लिहा.', 'माइक्रोफ़ोन इस्तेमाल नहीं हो सका। अपना डिवाइस जाँचें या सवाल लिखें।'],

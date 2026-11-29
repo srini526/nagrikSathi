@@ -7,7 +7,7 @@ from pydantic import ValidationError
 
 from chat.models import ChatResponse
 from chat.providers import ProviderError, Settings, WorkersAI
-from chat.sessions import SessionNotFound, Sessions, SessionsBusy
+from chat.sessions import SessionExpired, SessionNotFound, Sessions, SessionsBusy
 from main import app
 from schemes.knowledge import load_knowledge_base
 
@@ -275,5 +275,36 @@ def test_sessions_serialize_and_protect_active_capacity():
         await waiting
         assert acquired.is_set()
         assert sessions.create() != key
+
+    asyncio.run(scenario())
+
+
+def test_status_probe_does_not_extend_session_and_restart_invalidates_id(client):
+    key = create(client)
+    sessions = app.state.chat_sessions
+    session = sessions.require(key)
+    original = session.touched_at
+    for _ in range(2):
+        response = client.get(f'/api/conversations/{key}')
+        assert response.status_code == 204 and response.headers['cache-control'] == 'no-store'
+    assert session.touched_at == original
+    send(client, key, 'Am I eligible for IGNOAPS?')
+    assert session.touched_at > original
+    session.touched_at -= 1800
+    assert client.get(f'/api/conversations/{key}').status_code == 410
+    assert client.get(f'/api/conversations/{key}').status_code == 404
+    second = create(client)
+    with TestClient(app) as restarted:
+        assert restarted.get(f'/api/conversations/{second}').status_code == 404
+
+
+def test_in_flight_session_cannot_renew_after_expiry():
+    async def scenario():
+        sessions = Sessions(Settings())
+        key = sessions.create()
+        with pytest.raises(SessionExpired):
+            async with sessions.use(key) as session:
+                session.touched_at -= 1800
+        assert key not in sessions._sessions
 
     asyncio.run(scenario())

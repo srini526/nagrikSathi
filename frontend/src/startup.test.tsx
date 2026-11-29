@@ -13,6 +13,7 @@ let host: HTMLElement
 let root: Root
 
 beforeEach(() => {
+  localStorage.clear()
   vi.useFakeTimers()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('fetch', fetchMock)
@@ -217,4 +218,115 @@ it('supports language-menu focus, arrow keys, Escape and outside dismissal', asy
   act(() => menu.click())
   act(() => document.body.dispatchEvent(new Event('pointerdown', { bubbles: true })))
   expect(menu.getAttribute('aria-expanded')).toBe('false')
+})
+
+function setupSession(ttl = 1800) {
+  let sessions = 0
+  fetchMock.mockImplementation(async (url, init) => {
+    const path = new URL(String(url)).pathname
+    if (path.endsWith('/health')) return health()
+    if (path.endsWith('/voice/status')) return voice()
+    if (path.endsWith('/conversations')) return Response.json({
+      conversation_id: `session-${++sessions}`, expires_in_seconds: ttl,
+    })
+    if (path.includes('/conversations/')) return new Response(null, { status: 204 })
+    const data = JSON.parse(String(init?.body))
+    return Response.json({
+      conversation_id: data.conversation_id, language: data.language, display_text: 'Private applicant reply', status: 'ok',
+      eligibility: null, scheme_cards: [], benefits: [], application_steps: [], sources: [],
+    })
+  })
+}
+
+const submit = () => act(async () => button('.suggestion').click())
+const assertWelcome = () => {
+  expect(host.querySelector('.welcome')).not.toBeNull()
+  expect(host.querySelector('.turn, .resume-button, #transcript')).toBeNull()
+  expect(host.textContent).not.toContain('Private applicant reply')
+}
+
+it('has a fresh conversation after a remount and preserves only saved preferences', async () => {
+  setupSession()
+  localStorage.setItem('nagriksaathi.language', 'mr')
+  localStorage.setItem('nagriksaathi.largerText', 'true')
+  await mount()
+  assertWelcome()
+  expect(paths()).toEqual(['/api/health', '/api/voice/status'])
+  await submit()
+  expect(host.querySelector('.turn')).not.toBeNull()
+  act(() => root.unmount())
+  root = createRoot(host)
+  await mount()
+  assertWelcome()
+  expect(document.documentElement.lang).toBe('mr')
+  expect(document.documentElement.dataset.large).toBe('true')
+  await submit()
+  const sent = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/chat'))
+  expect(sent.map(([, init]) => JSON.parse(String(init?.body)).conversation_id)).toEqual(['session-1', 'session-2'])
+  expect(Object.keys(localStorage).sort()).toEqual(['nagriksaathi.language', 'nagriksaathi.largerText'])
+})
+
+it('clears a suspended conversation after 24 hours on visibility without running timers', async () => {
+  setupSession()
+  await mount()
+  await submit()
+  vi.setSystemTime(Date.now() + 86_400_000)
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  await act(async () => document.dispatchEvent(new Event('visibilitychange')))
+  assertWelcome()
+  expect(host.textContent).toContain('ended after a period of inactivity')
+  expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE')).toBe(true)
+})
+
+it('honors the server TTL and ignores a chat reply that arrives after expiry', async () => {
+  setupSession(2)
+  await mount()
+  await submit()
+  let finishChat!: (response: Response) => void
+  fetchMock.mockImplementationOnce(() => new Promise((resolve) => { finishChat = resolve }))
+  await submit()
+  const signal = fetchMock.mock.calls.at(-1)?.[1]?.signal
+  await advance(1999)
+  expect(signal?.aborted).toBe(false)
+  await advance(1)
+  expect(signal?.aborted).toBe(true)
+  await act(async () => finishChat(Response.json({ display_text: 'Late applicant reply' })))
+  assertWelcome()
+  expect(host.textContent).not.toContain('Late applicant reply')
+})
+
+it('scrubs the page before a BFCache snapshot and starts clean on persisted pageshow', async () => {
+  setupSession()
+  await mount()
+  await submit()
+  act(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })))
+  assertWelcome()
+  act(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })))
+  assertWelcome()
+  await submit()
+  expect(paths().filter((path) => path === '/api/conversations')).toHaveLength(2)
+})
+
+it.each([404, 410])('clears an invalid server session on focus (%s)', async (status) => {
+  setupSession()
+  await mount()
+  await submit()
+  fetchMock.mockResolvedValueOnce(new Response(null, { status }))
+  await act(async () => window.dispatchEvent(new Event('focus')))
+  assertWelcome()
+  expect(host.textContent).toContain(status === 410 ? 'inactivity' : 'no longer available')
+})
+
+it('does not automatically resend a question after a backend restart and supports explicit reset', async () => {
+  setupSession()
+  await mount()
+  await submit()
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 404 }))
+  await submit()
+  assertWelcome()
+  expect(paths().filter((path) => path === '/api/conversations')).toHaveLength(1)
+  await submit()
+  act(() => button('.new-button').click())
+  assertWelcome()
+  expect(fetchMock.mock.calls.at(-1)?.[1]?.method).toBe('DELETE')
 })

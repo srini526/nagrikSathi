@@ -26,6 +26,8 @@ Create an optional root `.env` using [.env.example](.env.example). Set `CLOUDFLA
 
 Press `Ctrl+C` in the Compose terminal to stop both services. To remove the stopped containers and project network, run `docker compose down`. Conversations and checklist progress are temporary.
 
+Refreshing or reopening the site starts at the welcome screen with a fresh conversation. A cached page also returns to welcome. A conversation left open expires after 30 minutes without a completed chat turn by default. The browser checks elapsed time and validates the session when you return to the tab. Playback and connection checks do not renew it. On expiry, the site clears the conversation, checklist, draft, transcript and audio. Language and larger-text preferences are saved separately. The logo preserves a valid conversation for **Resume conversation**. **New conversation** clears it immediately.
+
 ## Optional public deployment
 
 | Release link | Status |

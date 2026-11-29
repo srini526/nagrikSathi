@@ -256,6 +256,23 @@ def test_voice_rate_limit(client, monkeypatch):
     assert limited.status_code == 429 and limited.headers['retry-after'] == '60'
 
 
+def test_synthesis_and_replay_do_not_extend_session_and_expiry_removes_audio(client, monkeypatch):
+    async def synthesize(*_):
+        return wav()
+
+    monkeypatch.setattr(app.state.voice.provider, 'synthesize', synthesize)
+    key, reply = chat(client, 'hello')
+    token = reply.headers[VOICE_RESPONSE_HEADER]
+    session = app.state.chat_sessions.require(key)
+    original = session.touched_at
+    for _ in range(2):
+        assert speak(client, key, token).status_code == 200
+    assert session.touched_at == original and token in app.state.voice.replies
+    session.touched_at -= 1800
+    assert speak(client, key, token).status_code == 410
+    assert token not in app.state.voice.replies
+
+
 def test_voice_concurrency_limit_releases_slots(client, monkeypatch):
     monkeypatch.setattr('voice.api.MAX_ACTIVE', 2)
     voice = app.state.voice

@@ -29,6 +29,7 @@ let host: HTMLElement
 let root: Root
 
 beforeEach(() => {
+  localStorage.clear()
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   host = document.createElement('div')
   document.body.append(host)
@@ -225,6 +226,31 @@ describe('conversation controls', () => {
       await act(() => vi.advanceTimersByTimeAsync(5000))
       expect(fetch.mock.calls.filter(([url]) => String(url).endsWith('/chat'))).toHaveLength(2)
       expect(current().transcript).toBeUndefined()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('aborts recording and clears audio on resume after the inactivity deadline', async () => {
+    const { fetch, current } = await setup()
+    const audio = vi.spyOn(ReplyAudio.prototype, 'clear')
+    const recording = vi.spyOn(media, 'startRecording').mockResolvedValue({ stop: vi.fn() })
+    vi.useFakeTimers()
+    try {
+      await act(async () => current().submit('Pension documents'))
+      act(() => current().setConsent(true))
+      await act(async () => current().record())
+      const options = recording.mock.lastCall![0]
+      audio.mockClear()
+      vi.setSystemTime(Date.now() + 24 * 60 * 60 * 1000)
+      await act(async () => window.dispatchEvent(new Event('focus')))
+      expect(options.signal.aborted).toBe(true)
+      expect(audio).toHaveBeenCalledTimes(2)
+      expect(current().phase).toBe('idle')
+      expect(current().audioReady).toBe(false)
+      expect(current().turns).toEqual([])
+      await act(async () => options.onComplete(new Blob(['late recording'])))
+      expect(fetch.mock.calls.some(([url]) => String(url).endsWith('/voice/transcribe'))).toBe(false)
     } finally {
       vi.useRealTimers()
     }

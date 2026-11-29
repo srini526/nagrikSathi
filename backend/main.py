@@ -38,8 +38,8 @@ async def lifespan(app: FastAPI):
         provider = WorkersAI(settings, client)
         retrieval = SchemeRetriever(knowledge, settings, WorkersEmbeddings(provider))
         app.state.chat_graph = ConversationGraph(knowledge, retrieval, provider, settings)
-        app.state.chat_sessions = Sessions(settings)
         app.state.voice = VoiceService(Sarvam(VoiceSettings(), client))
+        app.state.chat_sessions = Sessions(settings, app.state.voice.discard_audio)
         yield
 
 
