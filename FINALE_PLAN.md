@@ -1,6 +1,6 @@
 # NagrikSaathi 2.0 · Finale plan
 
-**F0 PASS · 11 December 2026 · Scaler × Wispr Flow finale on Sunday, 13 December.** The baseline is reproducible in the Linux runtime. One Windows test is timing-sensitive. F1 passed. F2 is authorized next. F3–F9 remain proposals.
+**F0 PASS · 11 December 2026 · Scaler × Wispr Flow finale on Sunday, 13 December.** The baseline is reproducible in the Linux runtime. One Windows test is timing-sensitive. F1 and F2 passed independently. F3–F9 remain proposals.
 
 ## Baseline and verification
 
@@ -46,7 +46,7 @@ F1 and F2 have separate acceptance gates and commits. F3 and later milestones re
 
 ## Milestone gates and expected files
 
-Paths below use `B` for `backend/` and `U` for `frontend/src/`. F1 is available behind a default-off flag. Later flags are proposed and should default off. Use backend settings for server behavior and public build switches only for UI behavior. Document future settings in `.env.example` and pass backend settings explicitly in `compose.yaml`. Keep optional response fields backward compatible. An absent field or unavailable capability must leave the M7.2 controls usable. No new service, paid infrastructure or provider change is planned.
+Paths below use `B` for `backend/` and `U` for `frontend/src/`. F1 and F2 are available behind default-off flags. Later flags are proposed and should default off. Use backend settings for server behavior and public build switches only for UI behavior. Document future settings in `.env.example` and pass backend settings explicitly in `compose.yaml`. Keep optional response fields backward compatible. An absent field or unavailable capability must leave the M7.2 controls usable. No new service, paid infrastructure or provider change is planned.
 
 | Milestone and dependencies | Proposed switch and likely files | Acceptance before enabling |
 | --- | --- | --- |
@@ -75,3 +75,20 @@ Set `FINALE_RECOMMENDATIONS=true` in the backend environment or before starting 
 - The four Marathi, Hindi, English and mixed journeys used age 68, Maharashtra, BPL, no other monthly assistance and 20 years of residence. Shravan Bal and IGNOAPS were preliminary alternatives. Sanjay Gandhi did not meet the age rule. Names, spoken positions and localized card buttons select a scheme. Corrections supersede old evidence and checklist progress. Applicant changes clear prior visible turns. The existing chat API adds a default-false `screening_changed` signal.
 - A focused test initially exposed a yes/no reply to a state question losing the guided flow. It now leaves state unknown. Final results were 16/16 focused Windows tests, 162/162 Linux tests with the existing LangChain warning, 31/31 Vitest tests, TypeScript and same-origin Vite build passed. Provider errors were simulated. No live calls, push or deployment.
 - Remaining limits include heuristic fact extraction and spoken positions for the three current cards. Revert to the original discovery path by disabling the switch and restarting the API.
+
+## F2 · Explainable eligibility · PASS · 11 December 2026
+
+F1 commit `4c46ef694e9de50f5857e8df5d14ab5a97e2279a` passed before F2 began. Both switches default to false. To run the accepted features in PowerShell from the finale worktree, use the following commands.
+
+```powershell
+$env:FINALE_RECOMMENDATIONS = 'true'
+$env:FINALE_EXPLANATIONS = 'true'
+docker compose up --build
+```
+
+- `backend/schemes/eligibility.py` attaches an optional criterion trace to the same evaluation that produces the result. `explanations.py` formats localized statements. Each item has a scheme and catalog path ID, applicant field, alternative route where relevant, original requirement, source IDs, localized explanation and one of five criterion statuses. IDs remain stable across answers and languages for a given catalog structure. Recheck IDs and localized review wording when changing rule trees.
+- The chat and direct eligibility endpoints share this additive `Assessment.criteria` field. The chat graph recognizes requests to explain a result. Templates use only confirmed outcomes and catalog conditions. The frontend groups facts, separates unused routes, links each rule to its evidence and retains the previous rendering for responses without details. Original evidence stays in English. The app handles the original API, applicant changes, corrections, checklist and application guidance.
+- An IGNOAPS screening at 68 with Maharashtra residence, BPL listing and no other assistance returned a preliminary match. The Marathi why question explained the matched conditions. Correcting age to 62 led to manual verification of the national and Maharashtra age difference. A disability case at 39 percent originally described unrelated alternative categories. The trace now identifies the applicable 40 percent requirement. Regression tests cover this and the alternative income route.
+- Focused checks passed 20 backend and 17 interface tests. The final full runs passed 182/182 on Linux and 182/182 on Windows. An earlier Windows run had 179/180 pass with the known equal-timestamp failure at `tests/test_chat_api.py:292`. It was neither skipped nor modified. The existing LangChain deprecation warning remains. Across 3,780 synthetic scheme and applicant combinations, the unchanged M7.2 evaluator and the explained result agreed on all original non-source fields, and all original sources were retained. Checked missing fields, criterion outcomes and references.
+- All 37 Vitest tests, TypeScript and Vite builds for same-origin and Render-target URLs passed. Credential-free Compose and headless Chrome verified Marathi at 320 px, Hindi at 390 px and English at 1280 px. Discovery, selecting a card, expanding evidence by keyboard, horizontal fit and the Marathi correction passed. Axe found zero tagged WCAG 2.1 A/AA violations in the three sampled result views. No live provider calls or costs. No new dependencies, push or deployment.
+- Rollback passed with both switches disabled and the API recreated. Verified original discovery and IGNOAPS progression, 1,800-second TTL, guides, disabled speech, checklist, reset and stale ID rejection. Removed the isolated stack. No new blocking failure. Real-device, human listening and manual screen-reader checks remain open. Stop here. F3 voice-controlled application actions is the next proposed milestone and requires separate approval.

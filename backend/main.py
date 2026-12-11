@@ -33,6 +33,7 @@ async def lifespan(app: FastAPI):
     knowledge = load_knowledge_base()
     app.state.knowledge_base = knowledge
     settings = Settings()
+    app.state.settings = settings
     app.state.request_budgets = {path: RequestBudget(*limits) for path, limits in CHAT_BUDGETS.items()}
     async with httpx.AsyncClient(follow_redirects=False) as client:
         provider = WorkersAI(settings, client)

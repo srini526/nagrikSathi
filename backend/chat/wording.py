@@ -1,12 +1,16 @@
 import re
 
 from schemes.eligibility import QUESTIONS
-from schemes.models import AssessmentStatus, Benefit, Checklist
+from schemes.models import Assessment, AssessmentStatus, Benefit, Checklist
 
 from .models import Language
 
 # All spoken facts come from these reviewed templates and the validated scheme records.
 COPY = {
+    'met_summary': ('Requirements met include {items}.', 'ये शर्तें पूरी हैं, {items}।', 'या अटी पूर्ण होतात, {items}.'),
+    'miss_summary': ('One unmet requirement is {items}.', 'यह शर्त पूरी नहीं है, {items}।', 'ही अट पूर्ण होत नाही, {items}.'),
+    'review_summary': ('The point to verify is {items}.', 'कार्यालय से यह पुष्टि कराएँ, {items}।', 'कार्यालयात याची खात्री करा, {items}.'),
+    'why_sources': ('The official sources are linked with each requirement.', 'हर शर्त के साथ आधिकारिक स्रोत की लिंक है।', 'प्रत्येक अटीसोबत अधिकृत स्रोताचा दुवा आहे.'),
     'greeting': ('Hello. I can help you find Maharashtra pension schemes and check which documents you may need.', 'नमस्ते। मैं महाराष्ट्र की पेंशन योजनाएँ और ज़रूरी कागज़ात समझने में मदद कर सकता हूँ।', 'नमस्कार. महाराष्ट्रातील पेन्शन योजना आणि लागणारी कागदपत्रे समजून घेण्यासाठी मी मदत करू शकतो.'),
     'reset': ('I cleared the applicant details and the previous conversation.', 'आवेदक की जानकारी और पिछली बातचीत हटा दी गई है।', 'अर्जदाराची माहिती आणि मागील संभाषण हटवले आहे.'),
     'confirm_reset': ('Start a new conversation and clear these details? Confirm or cancel on the screen.', 'क्या नई बातचीत शुरू करके ये जानकारी हटाएँ? स्क्रीन पर पुष्टि करें या रद्द करें।', 'ही माहिती हटवून नवीन संवाद सुरू करायचा का? स्क्रीनवर खात्री करा किंवा रद्द करा.'),
@@ -116,6 +120,26 @@ LANGUAGE_INDEX = {'en': 0, 'hi': 1, 'mr': 2}
 
 def say(language: Language, key: str, **values: str | int) -> str:
     return COPY[key][LANGUAGE_INDEX[language]].format(**values)
+
+
+def assessment_summary(language: Language, result: Assessment, name: str, *, detailed: bool = False) -> str:
+    parts = [say(language, result.status.value, name=name)]
+    # Speak only selected evidence. Never send raw applicant amounts to a wording model.
+    for status, key, limit in (
+        ('manual_verification_required', 'review_summary', 2),
+        ('not_satisfied', 'miss_summary', 1),
+        ('satisfied', 'met_summary', 6 if detailed else 2),
+    ):
+        if result.status == AssessmentStatus.OUTSIDE_SUPPORTED_SCOPE:
+            break
+        if status == 'satisfied' and not detailed and result.status != AssessmentStatus.POTENTIALLY_ELIGIBLE:
+            continue
+        labels = list(dict.fromkeys(item.explanation[language] for item in result.criteria if item.status == status))
+        if labels:
+            parts.append(say(language, key, items=', '.join(labels[:limit])))
+    if detailed:
+        parts.append(say(language, 'why_sources'))
+    return ' '.join(parts)
 
 
 def criteria_parts(language: Language, scheme_id: str, name: str) -> dict[str, str]:

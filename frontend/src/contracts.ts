@@ -25,7 +25,17 @@ export type AssessmentStatus =
 export type ApplicantField =
   | 'state' | 'age' | 'annual_income_inr' | 'is_bpl' | 'beneficiary_category'
   | 'maharashtra_residency_years' | 'disability_percent' | 'has_other_monthly_government_benefit'
+export type Criterion = Evidence & {
+  id: string
+  field: ApplicantField
+  route: string | null
+  status: 'satisfied' | 'not_satisfied' | 'information_required' | 'manual_verification_required' | 'not_applicable'
+  explanation: Record<Language, string>
+}
 export type Assessment = {
+  criteria?: Criterion[]
+  sources?: Source[]
+  suggested_next_question?: string | null
   scheme_id: string
   status: AssessmentStatus
   reasons: string[]

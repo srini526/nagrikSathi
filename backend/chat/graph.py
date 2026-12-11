@@ -17,7 +17,7 @@ from .interpret import (
 from .models import ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
 from .providers import InvalidProviderOutput, ProviderError, Settings, WorkersAI
 from .retrieval import SchemeRetriever, normalize
-from .wording import benefit_summary, criteria_parts, document_summary, say
+from .wording import assessment_summary, benefit_summary, criteria_parts, document_summary, say
 
 TOPIC = {
     Intent.DISCOVERY: 'eligibility', Intent.INFORMATION: 'eligibility',
@@ -158,10 +158,16 @@ class ConversationGraph:
         choosing = bool(len(named) == 1 and named[0] in offered and intent == Intent.INFORMATION
                         and (ordinal or any(text == normalize(alias) for alias in self.retrieval.aliases[named[0]])
                              or has_any(text, ('choose', 'select', 'pick', 'निवडा', 'चुनें'))))
-        if choosing:
+        why = self.settings.finale_explanations and bool(
+            intent == Intent.ELIGIBILITY and has_any(text, ('why', 'पात्र का', 'का पात्र', 'क्यों', 'kyun', 'kyon'))
+            or (context['last_assessment'] or offered) and text in {
+                'why', 'why is that', 'explain my result', 'why not', 'का', 'कारण सांगा', 'क्यों', 'क्यों नहीं', 'kyun',
+            }
+        )
+        if choosing or why:
             intent = Intent.ELIGIBILITY
         # A selected name must never become the answer to a pending state question.
-        parsing = context | {'pending': None} if named and context['pending'] == 'state' else context
+        parsing = context | {'pending': None} if (named or why) and context['pending'] == 'state' else context
         facts = parse_facts(turn['message'], parsing)
         if intent == Intent.CRITERIA and facts.subject is None:
             facts = Facts()
@@ -221,7 +227,7 @@ class ConversationGraph:
             intent = Intent.INFORMATION
 
         error = None
-        local_screening = guided and intent in {Intent.DISCOVERY, Intent.ELIGIBILITY} and not uncertain
+        local_screening = why or guided and intent in {Intent.DISCOVERY, Intent.ELIGIBILITY} and not uncertain
         semantic = not local_screening and not named and not facts.values and not clarification and (
             intent in {None, Intent.DISCOVERY, Intent.INFORMATION} or bool(uncertain)
             or (turn['detected_language'] == 'mixed' and intent in {Intent.ELIGIBILITY, Intent.CRITERIA})
@@ -313,8 +319,8 @@ class ConversationGraph:
             'selected_scheme': selected, 'named_schemes': named, 'applicant': applicant,
             'clarify': clarification, 'facts_changed': facts_changed, 'error': error,
             'applicant_changed': changed_subject,
-            'screening_changed': guided and bool(facts_changed or clarification),
-            'uncertain_schemes': uncertain, 'details_requested': has_any(text, DETAIL),
+            'screening_changed': (guided or self.settings.finale_explanations) and bool(facts_changed or clarification),
+            'uncertain_schemes': uncertain, 'details_requested': bool(why) or has_any(text, DETAIL),
             'semantic_called': semantic and self.provider.enabled,
         }
 
@@ -356,6 +362,7 @@ class ConversationGraph:
     def assess_eligibility(self, turn: Turn) -> dict:
         selected = turn.get('selected_scheme')
         scheme = self.knowledge.get_scheme(selected) if selected else None
+        explain = self.settings.finale_explanations
         if turn.get('clarify') or turn.get('uncertain_schemes'):
             return {}
         if scheme is None:
@@ -363,19 +370,19 @@ class ConversationGraph:
                 return {}
             if self.settings.finale_recommendations:
                 ids = turn['named_schemes']
-                results = tuple(assess(self.knowledge, scheme, turn['applicant'])
+                results = tuple(assess(self.knowledge, scheme, turn['applicant'], explain=explain)
                                 for scheme in self.knowledge.schemes if not ids or scheme.id in ids)
                 if turn['action'] != Intent.COMPARE:
                     results = tuple(sorted(results, key=recommendation_key))
                 return {'candidate_assessments': results}
             return {'candidate_assessments': tuple(
-                assess(self.knowledge, candidate, turn['applicant'])
+                assess(self.knowledge, candidate, turn['applicant'], explain=explain)
                 for doc in turn['documents']
                 if (candidate := self.knowledge.get_scheme(doc.metadata['scheme_id'])) is not None
             )}
         if turn['action'] != Intent.ELIGIBILITY and not turn['facts_changed']:
             return {}
-        assessment = assess(self.knowledge, scheme, turn['applicant'])
+        assessment = assess(self.knowledge, scheme, turn['applicant'], explain=explain)
         return {'assessment': assessment, 'missing_information': assessment.missing_information}
 
     @staticmethod
@@ -471,7 +478,11 @@ class ConversationGraph:
                                          None if turn.get('facts_changed') else context['last_question'])
                 if matches:
                     names = {card.id: card.name for card in cards}
-                    speech = ' '.join(say(language, item.status.value, name=names[item.scheme_id]) for item in matches)
+                    speech = ' '.join(
+                        assessment_summary(language, item, names[item.scheme_id]) if item.criteria
+                        else say(language, item.status.value, name=names[item.scheme_id])
+                        for item in matches
+                    )
                     if len(matches) > 1:
                         speech += ' ' + say(language, 'coordination')
                     if not key:
@@ -510,12 +521,15 @@ class ConversationGraph:
             question = say(language, 'choose_scheme')
             context['pending'] = 'scheme'
         elif action == Intent.ELIGIBILITY and assessment is not None:
-            conflicting = any(
-                reason.startswith(('National guidance starts', 'The department page says below'))
-                for reason in assessment.reasons
-            )
-            key = 'source_conflict' if conflicting and not assessment.missing_information else assessment.status.value
-            speech = say(language, key, name=name)
+            if assessment.criteria:
+                speech = assessment_summary(language, assessment, name, detailed=turn.get('details_requested', False))
+            else:
+                conflicting = any(
+                    reason.startswith(('National guidance starts', 'The department page says below'))
+                    for reason in assessment.reasons
+                )
+                key = 'source_conflict' if conflicting and not assessment.missing_information else assessment.status.value
+                speech = say(language, key, name=name)
             if assessment.missing_information:
                 context['pending'] = assessment.missing_information[0]
                 question = say(language, context['pending'])
@@ -577,7 +591,7 @@ class ConversationGraph:
             order = ('answer', 'next_step')
         if action == Intent.BENEFITS and turn.get('semantic_called'):
             facts['next_step'] = say(language, 'more_details')
-        if (len(facts) > 1 and not question and not error and self.provider.enabled and not turn.get('replay')
+        if (len(facts) > 1 and not (assessment and assessment.criteria) and not question and not error and self.provider.enabled and not turn.get('replay')
                 and (action in {Intent.INFORMATION, Intent.CRITERIA} or turn.get('semantic_called') or turn.get('details_requested'))):
             try:
                 wording = await self.provider.structured(

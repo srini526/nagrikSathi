@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CalendarCheck, ChevronDown, CircleAlert, CircleCheck, CircleHelp, CircleMinus, ExternalLink, FileCheck, Printer } from 'lucide-react'
-import type { Assessment, Benefit, ChatReply, Checklist, Evidence, Language, Portal, SchemeCard, SchemeDetails, Source } from './contracts'
+import type { Assessment, Benefit, Criterion, ChatReply, Checklist, Evidence, Language, Portal, SchemeCard, SchemeDetails, Source } from './contracts'
 import { assessmentLabel, fieldLabel, locales, type Translate } from './language'
 
 export type ChecklistProgress = Record<string, boolean>
@@ -9,10 +9,10 @@ export function documentKey(scheme: string, group: 'required' | 'suggested', nam
   return JSON.stringify([scheme, group, name, guidance])
 }
 
-function Expand({ label, children }: { label: string; children: React.ReactNode }) {
+function Expand({ label, children, context }: { label: string; context?: string; children: React.ReactNode }) {
   return (
     <details className="evidence-details">
-      <summary>{label}<ChevronDown aria-hidden="true" /></summary>
+      <summary aria-label={context ? label + " · " + context : undefined}>{label}<ChevronDown aria-hidden="true" /></summary>
       <div className="details-content">{children}</div>
     </details>
   )
@@ -84,23 +84,87 @@ const statusIcon = {
   outside_supported_scope: CircleMinus,
 }
 
+const outcomeGroups = [
+  ['manual_verification_required', 'verifyAtOffice'],
+  ['not_satisfied', 'unmet'],
+  ['information_required', 'missing'],
+  ['satisfied', 'matched'],
+  ['not_applicable', 'unusedRoutes'],
+] as const
+
+function RuleList({ items, sources, language, t }: {
+  items: Criterion[]; sources: Source[]; language: Language; t: Translate
+}) {
+  // Several alternatives can need the same answer. Ask once and keep all evidence accessible.
+  const groups = new Map<string, Criterion[]>()
+  for (const item of items) {
+    const label = item.status === 'information_required' || item.status === 'not_applicable'
+      ? fieldLabel(item.field, language) : item.explanation[language]
+    groups.set(label, [...(groups.get(label) ?? []), item])
+  }
+  return <ul className="rule-list">{[...groups].map(([label, rules]) =>
+    <li key={label}>
+      <details>
+        <summary><span>{label}</span><ChevronDown aria-hidden="true" /></summary>
+        {rules.some((rule) => rule.route) && <p className="muted">{t('routeNote')}</p>}
+        {rules.map((rule) => <div className="rule-evidence" key={rule.id}>
+          <p lang="en">{rule.text}</p>
+          <ul className="link-list" aria-label={t('ruleSources')}>
+            {sources.filter((source) => rule.source_ids.includes(source.id)).map((source) =>
+              <li key={source.id}><a lang="en" href={source.url} target="_blank" rel="noreferrer">
+                {source.title}<ExternalLink aria-hidden="true" />
+              </a></li>)}
+          </ul>
+        </div>)}
+      </details>
+    </li>)}</ul>
+}
+
+function ExplainedResult({ assessment, t, language, compact = false }: { compact?: boolean; assessment: Assessment; t: Translate; language: Language }) {
+  const next = {
+    potentially_eligible: t('nextDocuments'), requires_manual_verification: t('nextReview'),
+    criteria_not_met: t('nextCorrect'), outside_supported_scope: t('nextState'),
+    insufficient_information: [t('nextFact'), assessment.missing_information[0] &&
+      fieldLabel(assessment.missing_information[0], language)].filter(Boolean).join(' — '),
+  }
+  const groups = <>
+      {outcomeGroups.map(([status, heading]) => {
+        const items = assessment.criteria?.filter((item) => item.status === status)
+        if (!items?.length) return null
+        const list = <RuleList items={items} sources={assessment.sources ?? []} language={language} t={t} />
+        return status === 'not_applicable'
+          ? <Expand label={t(heading)} key={status}>{list}</Expand>
+          : <section className="rule-group" key={status} data-outcome={status}><h4>{t(heading)}</h4>{list}</section>
+      })}
+      {!!assessment.related_schemes.length && <><h4>{t('coordination')}</h4><EvidenceList items={assessment.related_schemes} /></>}
+      <p className="muted" lang="en">{assessment.disclaimer}</p>
+  </>
+  return <>
+    <div className="next-action"><strong>{t('nextAction')}</strong><p>{next[assessment.status]}</p></div>
+    <p className="muted decision-note">{t('officialDecision')}</p>
+    {compact ? groups : <Expand label={t('whyResult')}>{groups}</Expand>}
+  </>
+}
+
 function Eligibility({ assessment, t, language }: { assessment: Assessment; t: Translate; language: Language }) {
   const Icon = statusIcon[assessment.status]
   return (
     <div className="assessment">
       <h4>{t('assessment')}</h4>
       <p className="eligibility-status" data-status={assessment.status}><Icon aria-hidden="true" />{assessmentLabel(assessment.status, language)}</p>
-      {assessment.missing_information.length > 0 && <>
-        <h4>{t('missing')}</h4>
-        <ul className="evidence-list">{assessment.missing_information.map((field) => <li key={field}>{fieldLabel(field, language)}</li>)}</ul>
+      {assessment.criteria?.length ? <ExplainedResult {...{ assessment, t, language }} /> : <>
+        {assessment.missing_information.length > 0 && <>
+          <h4>{t('missing')}</h4>
+          <ul className="evidence-list">{assessment.missing_information.map((field) => <li key={field}>{fieldLabel(field, language)}</li>)}</ul>
+        </>}
+        <Expand label={t('criteria')}>
+          <ul className="evidence-list" lang="en">{assessment.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
+          {assessment.matched_criteria.length > 0 && <><h4>{t('matched')}</h4><EvidenceList items={assessment.matched_criteria} /></>}
+          {assessment.unmet_criteria.length > 0 && <><h4>{t('unmet')}</h4><EvidenceList items={assessment.unmet_criteria} /></>}
+          {assessment.related_schemes.length > 0 && <><h4>{t('coordination')}</h4><EvidenceList items={assessment.related_schemes} /></>}
+          <p className="muted" lang="en">{assessment.disclaimer}</p>
+        </Expand>
       </>}
-      <Expand label={t('criteria')}>
-        <ul className="evidence-list" lang="en">{assessment.reasons.map((reason, index) => <li key={index}>{reason}</li>)}</ul>
-        {assessment.matched_criteria.length > 0 && <><h4>{t('matched')}</h4><EvidenceList items={assessment.matched_criteria} /></>}
-        {assessment.unmet_criteria.length > 0 && <><h4>{t('unmet')}</h4><EvidenceList items={assessment.unmet_criteria} /></>}
-        {assessment.related_schemes.length > 0 && <><h4>{t('coordination')}</h4><EvidenceList items={assessment.related_schemes} /></>}
-        <p className="muted" lang="en">{assessment.disclaimer}</p>
-      </Expand>
     </div>
   )
 }
@@ -136,8 +200,12 @@ function Scheme({ card, reply, t, language, apiUrl, onChoose }: {
     <article className="scheme-card">
       <h3 lang={reply.language}>{card.name}</h3>
       {assessment && !multiple && <Eligibility assessment={assessment} language={language} t={t} />}
-      {assessment && multiple &&
-        <p className="muted">{assessmentLabel(assessment.status, language)}</p>}
+      {assessment && multiple && <p className="eligibility-status" data-status={assessment.status}>
+        {assessmentLabel(assessment.status, language)}
+      </p>}
+      {assessment?.criteria?.length && multiple ? <Expand label={t('whyResult')} context={card.name}>
+        <ExplainedResult compact {...{ assessment, t, language }} />
+      </Expand> : null}
       {multiple && assessment && onChoose && <button type="button" className="quiet-button"
         aria-label={t('chooseCandidate') + ' ' + card.name}
         onClick={() => onChoose(t('chooseCandidate') + ' ' + card.name)}>{t('chooseCandidate')}</button>}
@@ -147,7 +215,7 @@ function Scheme({ card, reply, t, language, apiUrl, onChoose }: {
         <summary>{t('details')}<ChevronDown aria-hidden="true" /></summary>
         <div className="details-content">
           <p lang="en">{card.description}</p>
-          {assessment && multiple && <Eligibility assessment={assessment} language={language} t={t} />}
+          {assessment && multiple && !assessment.criteria?.length && <Eligibility assessment={assessment} language={language} t={t} />}
           <h4>{t('criteria')}</h4>
           <EvidenceList items={card.eligibility_criteria} />
           {(multiple || !reply.benefits.length) && <Benefits benefits={benefits} language={language} t={t} />}

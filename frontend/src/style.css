@@ -376,6 +376,19 @@ dialog .actions { margin-block-start: 1rem; }
 .link-list svg { inline-size: .95rem; block-size: .95rem; }
 .benefits-list li { display: flex; flex-wrap: wrap; align-items: baseline; gap: .15rem .5rem; padding-block: .35rem; }
 .benefits-list strong { color: var(--green); }
+.next-action { margin-block: .5rem; background: var(--mist); border-inline-start: .24rem solid var(--green); border-radius: .4rem; padding: .65rem .8rem; color: var(--forest); }
+.decision-note { margin-block: .55rem; }
+.rule-group > h4 { color: var(--forest); }
+.rule-group[data-outcome="not_satisfied"] > h4 { color: #753e33; }
+.rule-list { list-style: none; padding: 0; }
+.rule-list > li { border-block-end: 1px solid var(--line); }
+.rule-list summary { min-block-size: 48px; gap: .4rem; padding-inline: 0; }
+.rule-list summary span::first-letter { text-transform: uppercase; }
+.rule-list details[open] > summary svg { transform: rotate(180deg); }
+.rule-list summary svg { flex-shrink: 0; }
+.rule-evidence { padding-block: .45rem .7rem; }
+.rule-evidence .link-list { font-size: .92rem; }
+.rule-evidence .link-list a { min-block-size: 44px; }
 .eligibility-status { display: inline-flex; gap: .45rem; align-items: center; margin-block: .35rem; border-radius: .6rem; padding: .32rem .55rem; background: #f8edda; color: #64441a; font-weight: 720; }
 .eligibility-status[data-status="potentially_eligible"] { color: #255238; background: #e6f0e2; }
 .eligibility-status[data-status="criteria_not_met"], .eligibility-status[data-status="outside_supported_scope"] { color: #753e33; background: #f9eae5; }

@@ -221,7 +221,16 @@ class AssessmentStatus(StrEnum):
     OUTSIDE_SUPPORTED_SCOPE = "outside_supported_scope"
 
 
+class CriterionResult(Evidence):
+    id: Text
+    field: InputField
+    status: Literal["satisfied", "not_satisfied", "information_required", "manual_verification_required", "not_applicable"]
+    route: str | None = None
+    explanation: dict[Literal["en", "mr", "hi"], Text]
+
+
 class Assessment(Schema):
+    criteria: tuple[CriterionResult, ...] = ()
     scheme_id: Identifier
     status: AssessmentStatus
     matched_criteria: tuple[Evidence, ...] = ()
