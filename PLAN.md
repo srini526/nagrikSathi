@@ -262,3 +262,11 @@ Measured on 28 November 2026 through the local FastAPI test client against live 
 - All 146 backend tests and 29 frontend tests passed, including the earlier M7.1 suite. TypeScript checking and the Vite production build passed. The backend reported the existing LangChain FAISS deprecation warning.
 - Plain `docker compose up` started an isolated evaluator copy without provider credentials, a local environment file or a prebuilt index. Chrome verified fresh startup, reload, independent tabs, an actual back-forward cache restore, a suspended-tab return with a simulated 24-hour clock jump, logo resume, explicit reset, and closing and reopening the browser with the same profile.
 - The Compose API reported the default 1,800-second TTL and returned verified Shravan Bal guidance in credential-free mode. After a real backend restart, health recovered and the exact old conversation ID returned HTTP 404. A new conversation received a different ID.
+
+## F0 finale baseline · 11 December 2026
+
+**PASS with a Windows timing caveat.** Created the isolated `finale-v2` worktree from the verified M7.2 application `48830012dcb85bf4287151feb1afa495f591cae3`. Submitted main remained at `727c7c341ea27840d2835344ca993483b3446d9d` with its existing local files untouched. Production was unchanged.
+
+- Linux pytest passed 146/146 with the existing LangChain warning. One Windows run passed 146/146 and three passed 145/146 due to equal timestamps at `tests/test_chat_api.py:292`. A separate real two-second session renewal and expiry check passed. The uv lock, clean frontend install, 29/29 Vitest tests, TypeScript and both Vite builds passed.
+- Credential-free Compose passed startup, local discovery, preliminary eligibility, cited checklist, guide downloads, disabled voice and reset. The isolated stack was removed. Three live synthetic warm API turns took 3.389–6.607 seconds, median 3.807 seconds, excluding recording, review and playback.
+- No F0 blocker. Physical microphone, human listening, phone and manual screen-reader checks remain open. See [FINALE_PLAN.md](FINALE_PLAN.md) for measurements, risks, dependencies, flags, acceptance gates and rollback. F1–F9 await approval.
