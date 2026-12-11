@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     llm_model: str = '@cf/openai/gpt-oss-120b'
     embedding_model: str = '@cf/baai/bge-m3'
     chat_provider_timeout_seconds: float = Field(default=8, gt=0, le=30)
+    finale_recommendations: bool = False
     chat_retrieval_top_k: int = Field(default=4, ge=1, le=12)
     chat_index_dir: Path = Path(__file__).resolve().parents[1] / '.chat-index'
     chat_session_ttl_seconds: int = Field(default=1800, ge=1, le=86400)

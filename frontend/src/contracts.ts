@@ -50,6 +50,7 @@ export type Checklist = {
 export type ChatReply = {
   active_scheme_id?: string | null
   applicant_changed?: boolean
+  screening_changed?: boolean
   conversation_id: string
   intent: string
   language: Language
@@ -64,4 +65,4 @@ export type ChatReply = {
   status: 'ok' | 'degraded' | 'unsupported' | 'rejected'
 }
 export type SubmittedReply = { message: ChatReply; voiceId: string | null }
-export type Turn = { id: number; input: string | null; language: Language; reply: SubmittedReply }
+export type Turn = { superseded?: boolean; id: number; input: string | null; language: Language; reply: SubmittedReply }

@@ -105,7 +105,8 @@ function Eligibility({ assessment, t, language }: { assessment: Assessment; t: T
   )
 }
 
-function Scheme({ card, reply, t, language, apiUrl }: {
+function Scheme({ card, reply, t, language, apiUrl, onChoose }: {
+  onChoose?: (message: string) => void
   card: SchemeCard; reply: ChatReply; t: Translate; language: Language; apiUrl?: string
 }) {
   const [details, setDetails] = useState<SchemeDetails | 'loading' | 'failed'>()
@@ -135,8 +136,11 @@ function Scheme({ card, reply, t, language, apiUrl }: {
     <article className="scheme-card">
       <h3 lang={reply.language}>{card.name}</h3>
       {assessment && !multiple && <Eligibility assessment={assessment} language={language} t={t} />}
-      {assessment && multiple && assessment.status !== 'insufficient_information' &&
+      {assessment && multiple &&
         <p className="muted">{assessmentLabel(assessment.status, language)}</p>}
+      {multiple && assessment && onChoose && <button type="button" className="quiet-button"
+        aria-label={t('chooseCandidate') + ' ' + card.name}
+        onClick={() => onChoose(t('chooseCandidate') + ' ' + card.name)}>{t('chooseCandidate')}</button>}
       {benefits.length > 0 && !multiple && reply.benefits.length > 0 && <Benefits benefits={benefits} language={language} t={t} />}
       {steps.length > 0 && !multiple && reply.application_steps.length > 0 && <Steps steps={steps} t={t} />}
       <details className="evidence-details" onToggle={(event) => { if (event.currentTarget.open && !details) void loadDetails() }}>
@@ -220,7 +224,8 @@ function DocumentChecklist({ checklist, name, nameLanguage, progress, onToggle, 
   )
 }
 
-export function SchemeInformation({ reply, t, language, apiUrl, progress, onToggle, onPrint, printActive, compact = false }: {
+export function SchemeInformation({ reply, t, language, apiUrl, progress, onToggle, onPrint, printActive, onChoose, compact = false }: {
+  onChoose?: (message: string) => void
   reply: ChatReply; t: Translate; language: Language; apiUrl?: string; progress: ChecklistProgress;
   onToggle: (key: string) => void; onPrint: () => void; printActive: boolean; compact?: boolean
 }) {
@@ -235,7 +240,7 @@ export function SchemeInformation({ reply, t, language, apiUrl, progress, onTogg
         {...{ t, language, progress, onToggle, onPrint, printActive }} />}
       {reply.scheme_cards.length > 0 && (
         <section className="scheme-list" aria-label={t('schemes')}>
-          {reply.scheme_cards.map((card) => <Scheme key={card.id} {...{ card, reply, t, language, apiUrl }} />)}
+          {reply.scheme_cards.map((card) => <Scheme key={card.id} {...{ card, reply, t, language, apiUrl, onChoose }} />)}
         </section>
       )}
     </div>

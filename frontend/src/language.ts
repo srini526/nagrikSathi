@@ -109,6 +109,7 @@ export const copy = {
   loadingDetails: ['Loading more scheme information…', 'योजनेची अधिक माहिती मिळवत आहे…', 'योजना की और जानकारी लोड हो रही है…'],
   detailsError: ['Could not load more scheme information.', 'योजनेची अधिक माहिती मिळाली नाही.', 'योजना की और जानकारी लोड नहीं हुई।'],
   retry: ['Try again', 'पुन्हा प्रयत्न करा', 'फिर कोशिश करें'],
+  chooseCandidate: ['Check eligibility', 'पात्रता तपासा', 'पात्रता जाँचें'],
   assessment: ['Preliminary eligibility', 'प्राथमिक पात्रता', 'शुरुआती पात्रता'],
   missing: ['Information still needed', 'अजून हवी असलेली माहिती', 'अभी ज़रूरी जानकारी'],
   matched: ['Requirements met', 'पूर्ण झालेल्या अटी', 'पूरी हुई शर्तें'],

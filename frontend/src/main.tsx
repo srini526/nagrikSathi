@@ -353,9 +353,10 @@ export function App({ apiUrl }: { apiUrl?: string }) {
                         {message.status === 'degraded' && <div className="degraded"><Info aria-hidden="true" />{t('degraded')}</div>}
                         {latest && <AudioControls chat={chat} t={t} />}
                       </div>
-                      <SchemeInformation reply={message} t={t} language={language} apiUrl={apiUrl} compact={!latest}
+                      {!turn.superseded && <SchemeInformation reply={message} t={t} language={language} apiUrl={apiUrl} compact={!latest}
+                        onChoose={latest && idleForInput ? submit : undefined}
                         progress={checklistState.progress} onToggle={toggleDocument}
-                        onPrint={() => print(turn.id)} printActive={printId === turn.id} />
+                        onPrint={() => print(turn.id)} printActive={printId === turn.id} />}
                     </article>
                   )
                 })}

@@ -1,6 +1,6 @@
 # NagrikSaathi 2.0 · Finale plan
 
-**F0 PASS · 11 December 2026 · Scaler × Wispr Flow finale on Sunday, 13 December.** The baseline is reproducible in the Linux runtime. One Windows test is timing-sensitive. F1–F9 are proposals and remain unstarted.
+**F0 PASS · 11 December 2026 · Scaler × Wispr Flow finale on Sunday, 13 December.** The baseline is reproducible in the Linux runtime. One Windows test is timing-sensitive. F1 passed. F2 is authorized next. F3–F9 remain proposals.
 
 ## Baseline and verification
 
@@ -35,7 +35,7 @@ Totals use unrounded measurements. TTS was the longest stage in two turns. Three
 
 ## Proposed delivery order
 
-Only F0 is authorized. Each later milestone needs its own approval, scoped changes, tests, and an entry in `PLAN.md` before stopping. Timeboxes are planning caps in IST for the 13 December finale. Reserve the final three hours before the demonstration for F9 and rehearsal. If time runs short, drop stretch work before cutting verification.
+F1 and F2 have separate acceptance gates and commits. F3 and later milestones require separate approval. Timeboxes are planning caps in IST for the 13 December finale. Reserve the final three hours before the demonstration for F9 and rehearsal. If time runs short, drop stretch work before cutting verification.
 
 | Window | Priority and budget | Decision at cutoff |
 | --- | --- | --- |
@@ -46,7 +46,7 @@ Only F0 is authorized. Each later milestone needs its own approval, scoped chang
 
 ## Milestone gates and expected files
 
-Paths below use `B` for `backend/` and `U` for `frontend/src/`. Flags are proposals only. Default them off. Use backend settings for server behavior and public build switches only for UI behavior. Document future settings in `.env.example` and pass backend settings explicitly in `compose.yaml`. Keep optional response fields backward compatible. An absent field or unavailable capability must leave the M7.2 controls usable. No new service, paid infrastructure or provider change is planned.
+Paths below use `B` for `backend/` and `U` for `frontend/src/`. F1 is available behind a default-off flag. Later flags are proposed and should default off. Use backend settings for server behavior and public build switches only for UI behavior. Document future settings in `.env.example` and pass backend settings explicitly in `compose.yaml`. Keep optional response fields backward compatible. An absent field or unavailable capability must leave the M7.2 controls usable. No new service, paid infrastructure or provider change is planned.
 
 | Milestone and dependencies | Proposed switch and likely files | Acceptance before enabling |
 | --- | --- | --- |
@@ -66,3 +66,12 @@ Paths below use `B` for `backend/` and `U` for `frontend/src/`. Flags are propos
 2. **Compatibility and cost.** Test the old API with the new UI and the reverse. Keep the same-origin Compose path and separate Vercel build. Mobile codec, permission, autoplay and background restrictions can break a voice loop. Provider quota, timeouts and Render cold starts can dominate latency. Retain bundled guides and deterministic text. Track the existing LangChain community deprecation without a finale dependency migration.
 3. **Verification.** Add focused cases in `backend/tests/test_chat_progression.py`, `test_chat_api.py`, `test_schemes.py`, `test_voice.py` and the existing interface, media and startup suites as applicable. Test flag-off parity at every step. Investigate the Windows clock-sensitive test separately with controlled time or an observed tick before changing that test. Preserve its expiry and restart assertions.
 4. **Rollback.** Keep each milestone in a separate local commit. Disable dependent flags first, rebuild Vite for public switches and restart the local API for server switches. Restart clears process-local sessions. Recheck the three-scheme journey, consent, reset and expiry. If still unsafe, run a clean checkout of `48830012dcb85bf4287151feb1afa495f591cae3` with credential-free Compose. Preserve the development branch for diagnosis. Never reset submitted main, force-push, change hosting or deploy as part of F0.
+
+## F1 · Guided pension discovery · PASS · 11 December 2026
+
+Set `FINALE_RECOMMENDATIONS=true` in the backend environment or before starting Compose to try F1. The switch defaults to false for M7.2 compatibility. No catalog, provider or dependency changes.
+
+- The existing graph calls `assess` for every catalog scheme on generic screening, independently of semantic rank and top-k. Explicit comparisons stay scoped. Order uses status, fewer unresolved fields, more matched evidence and then ID. Follow-ups favor shared unknown fields, with one question per turn. The graph no longer commits to IGNOAPS on a BPL answer in guided mode.
+- The four Marathi, Hindi, English and mixed journeys used age 68, Maharashtra, BPL, no other monthly assistance and 20 years of residence. Shravan Bal and IGNOAPS were preliminary alternatives. Sanjay Gandhi did not meet the age rule. Names, spoken positions and localized card buttons select a scheme. Corrections supersede old evidence and checklist progress. Applicant changes clear prior visible turns. The existing chat API adds a default-false `screening_changed` signal.
+- A focused test initially exposed a yes/no reply to a state question losing the guided flow. It now leaves state unknown. Final results were 16/16 focused Windows tests, 162/162 Linux tests with the existing LangChain warning, 31/31 Vitest tests, TypeScript and same-origin Vite build passed. Provider errors were simulated. No live calls, push or deployment.
+- Remaining limits include heuristic fact extraction and spoken positions for the three current cards. Revert to the original discovery path by disabling the switch and restarting the API.

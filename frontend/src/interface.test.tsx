@@ -54,6 +54,24 @@ describe('localized scheme UI', () => {
     expect(assessmentLabel('potentially_eligible', 'en')).toBe('May be eligible')
   })
 
+  it('offers a localized selection for each current candidate without changing the applicant', () => {
+    const onChoose = vi.fn()
+    const other = { ...example.scheme_cards[0], id: 'shravan_bal', name: 'श्रवण बाल' }
+    const scheme_cards = [...example.scheme_cards, other]
+    const reply: ChatReply = { ...example, checklist: null, scheme_cards,
+      candidate_assessments: scheme_cards.map(({ id }) => ({
+        scheme_id: id, status: 'insufficient_information', matched_criteria: [], unmet_criteria: [],
+        reasons: [], missing_information: ['age'], related_schemes: [], disclaimer: 'Preliminary',
+      })) }
+    act(() => root.render(<SchemeInformation reply={reply} t={translator('hi')} language="hi" onChoose={onChoose}
+      progress={{}} printActive={false} onToggle={vi.fn()} onPrint={vi.fn()} />))
+    const choices = host.querySelectorAll<HTMLButtonElement>('.scheme-card > button')
+    expect(choices).toHaveLength(2)
+    expect(choices[1].getAttribute('aria-label')).toContain(other.name)
+    act(() => choices[1].click())
+    expect(onChoose).toHaveBeenCalledWith('पात्रता जाँचें श्रवण बाल')
+  })
+
   it('renders real response fields and separates required and suggested documents', () => {
     const toggle = vi.fn()
     const print = vi.fn()
@@ -105,6 +123,18 @@ describe('conversation controls', () => {
     await act(async () => root.render(<Harness />))
     return { fetch, current: () => current }
   }
+
+  it('retires obsolete evidence after corrections and removes previous applicant turns', async () => {
+    const { fetch, current } = await setup()
+    await act(async () => current().submit('Documents'))
+    fetch.mockResolvedValueOnce(Response.json({ ...example, screening_changed: true, checklist: null }))
+    await act(async () => current().submit('Actually 60'))
+    expect(current().turns[0].superseded).toBe(true)
+    expect(current().sessionVersion).toBe(1)
+    fetch.mockResolvedValueOnce(Response.json({ ...example, applicant_changed: true }))
+    await act(async () => current().submit('My mother'))
+    expect(current().turns.map((turn) => turn.input)).toEqual(['My mother'])
+  })
 
   it('pins the chosen language and discards a response that resolves after reset', async () => {
     const { fetch, current } = await setup()

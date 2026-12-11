@@ -381,14 +381,20 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       const confirmReset = result.message.intent === 'confirm_reset_conversation'
       player.clear()
       setAudioReady(false)
-      setTurns((previous) => resetRequested ? [turn] : [...previous.slice(-23), turn])
+      setTurns((previous) => {
+        if (resetRequested || result.message.applicant_changed) return [turn]
+        const recent = previous.slice(-23)
+        // Old screening results and tailored checklists must not be actionable after corrections.
+        if (!result.message.screening_changed) return [...recent, turn]
+        return [...recent.map((item) => ({ ...item, superseded: true })), turn]
+      })
       setTranscript(undefined)
       if (result.message.language !== language && result.message.status !== 'rejected') {
         setLanguage(result.message.language)
         savePreference('language', result.message.language)
       }
       if (confirmReset && navigation.current === startedIn) setResetPrompt(true)
-      if (resetRequested || result.message.applicant_changed) {
+      if (resetRequested || result.message.applicant_changed || result.message.screening_changed) {
         setSessionVersion((version) => version + 1)
       }
       if (resetRequested) {

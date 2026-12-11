@@ -65,6 +65,7 @@ class ChatResponse(Contract):
     scheme_ids: tuple[str, ...] = ()
     active_scheme_id: SchemeID | None = None
     applicant_changed: bool = False
+    screening_changed: bool = False
     scheme_cards: tuple[SchemeCard, ...] = ()
     eligibility: Assessment | None = None
     candidate_assessments: tuple[Assessment, ...] = ()
@@ -155,6 +156,7 @@ class Turn(TypedDict, total=False):
     semantic_called: bool
     facts_changed: bool
     applicant_changed: bool
+    screening_changed: bool
     named_schemes: tuple[str, ...]
     uncertain_schemes: tuple[str, ...]
     details_requested: bool
