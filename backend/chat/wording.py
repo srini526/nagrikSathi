@@ -1,12 +1,16 @@
 import re
 
 from schemes.eligibility import QUESTIONS
-from schemes.models import AssessmentStatus, Benefit, Checklist
+from schemes.models import Assessment, AssessmentStatus, Benefit, Checklist
 
 from .models import Language
 
 # All spoken facts come from these reviewed templates and the validated scheme records.
 COPY = {
+    'met_summary': ('Requirements met include {items}.', 'ये शर्तें पूरी हैं, {items}।', 'या अटी पूर्ण होतात, {items}.'),
+    'miss_summary': ('One unmet requirement is {items}.', 'यह शर्त पूरी नहीं है, {items}।', 'ही अट पूर्ण होत नाही, {items}.'),
+    'review_summary': ('The point to verify is {items}.', 'कार्यालय से यह पुष्टि कराएँ, {items}।', 'कार्यालयात याची खात्री करा, {items}.'),
+    'why_sources': ('The official sources are linked with each requirement.', 'हर शर्त के साथ आधिकारिक स्रोत की लिंक है।', 'प्रत्येक अटीसोबत अधिकृत स्रोताचा दुवा आहे.'),
     'greeting': ('Hello. I can help you find Maharashtra pension schemes and check which documents you may need.', 'नमस्ते। मैं महाराष्ट्र की पेंशन योजनाएँ और ज़रूरी कागज़ात समझने में मदद कर सकता हूँ।', 'नमस्कार. महाराष्ट्रातील पेन्शन योजना आणि लागणारी कागदपत्रे समजून घेण्यासाठी मी मदत करू शकतो.'),
     'reset': ('I cleared the applicant details and the previous conversation.', 'आवेदक की जानकारी और पिछली बातचीत हटा दी गई है।', 'अर्जदाराची माहिती आणि मागील संभाषण हटवले आहे.'),
     'confirm_reset': ('Start a new conversation and clear these details? Confirm or cancel on the screen.', 'क्या नई बातचीत शुरू करके ये जानकारी हटाएँ? स्क्रीन पर पुष्टि करें या रद्द करें।', 'ही माहिती हटवून नवीन संवाद सुरू करायचा का? स्क्रीनवर खात्री करा किंवा रद्द करा.'),
@@ -16,6 +20,11 @@ COPY = {
     'sensitive': ('Please remove private identifiers or credentials and send your question again.', 'कृपया निजी पहचान संख्या या गोपनीय जानकारी हटाकर सवाल फिर भेजें।', 'कृपया वैयक्तिक ओळख क्रमांक किंवा गोपनीय माहिती काढून प्रश्न पुन्हा पाठवा.'),
     'discovery': ('I can help you explore {names} in Maharashtra.', 'महाराष्ट्र में {names} की जानकारी उपलब्ध है।', 'महाराष्ट्रात {names} यांची माहिती उपलब्ध आहे.'),
     'continue_discovery': ('One more detail will help narrow the options.', 'एक और जानकारी से योजना चुनने में मदद मिलेगी।', 'आणखी एका माहितीवरून योग्य पर्याय शोधता येईल.'),
+    'coordination': ('These are alternatives. Ask the office which pension applies before claiming any payment.',
+                     'ये अलग-अलग विकल्प हैं। भुगतान का दावा करने से पहले कार्यालय में पूछें कि कौन सी पेंशन लागू है।',
+                     'हे वेगवेगळे पर्याय आहेत. कोणती पेन्शन लागू होते ते कार्यालयात तपासूनच पुढे जा.'),
+    'select_match': ('Say a scheme name or choose its card to continue.', 'आगे बढ़ने के लिए योजना का नाम बोलें या उसका कार्ड चुनें।',
+                     'पुढे जाण्यासाठी योजनेचे नाव सांगा किंवा तिचे कार्ड निवडा.'),
     'choose_scheme': ('Which pension scheme would you like to check?', 'आप किस पेंशन योजना की जानकारी चाहते हैं?', 'तुम्हाला कोणती पेन्शन योजना तपासायची आहे?'),
     'scheme_candidates': ('I heard a name that may refer to {names}.', 'आपने शायद {names} का नाम लिया।', 'तुम्ही बहुधा {names} असे नाव घेतले.'),
     'confirm_scheme': ('Is that the scheme you mean?', 'क्या आपका मतलब इसी योजना से है?', 'तुम्हाला हीच योजना म्हणायची आहे का?'),
@@ -27,6 +36,11 @@ COPY = {
     'application_short': ('Ask the Talathi office or the Tehsildar’s Special Assistance branch for the prescribed form. Get a receipt when you submit it.', 'निर्धारित फ़ॉर्म के लिए तलाठी कार्यालय या तहसीलदार की विशेष सहायता शाखा में पूछें। आवेदन जमा करने पर रसीद लें।', 'विहित अर्ज तलाठी कार्यालयात किंवा तहसीलदारांच्या विशेष सहाय्य शाखेत मागा. अर्ज दिल्यावर पावती घ्या.'),
     'application': ('For {name}, ask the Talathi office or the Tehsildar’s Special Assistance branch for the prescribed form. Ask for a receipt when you submit it.', '{name} के लिए निर्धारित फ़ॉर्म तलाठी कार्यालय या तहसीलदार की विशेष सहायता शाखा से माँगें। फ़ॉर्म जमा करने पर रसीद लें।', '{name} या योजनेचा विहित अर्ज तलाठी कार्यालयात किंवा तहसीलदारांच्या विशेष सहाय्य शाखेत मागा. अर्ज दिल्यावर पावती घ्या.'),
     'documents': ('For {name}, start with {items}. The receiving office can confirm which other documents apply.', '{name} के लिए {items} तैयार रखें। बाकी ज़रूरी कागज़ात की पुष्टि संबंधित कार्यालय से करें।', '{name} या योजनेसाठी {items} तयार ठेवा. आणखी कोणती कागदपत्रे लागतील ते संबंधित कार्यालयात तपासा.'),
+    'short_documents': ('Start with {items}. Check the full list with the receiving office.',
+                        '{items} तैयार रखें। पूरी सूची की पुष्टि संबंधित कार्यालय से करें।',
+                        '{items} तयार ठेवा. पूर्ण यादी संबंधित कार्यालयात तपासा.'),
+    'short_check_pending': ('One question to check eligibility. {question}', 'पात्रता जाँचने के लिए एक सवाल है। {question}',
+                            'पात्रता तपासण्यासाठी एक प्रश्न आहे. {question}'),
     'document_list': ('I’ve prepared the document checklist for {name}. Confirm the list with the receiving office.', 'मैंने {name} के लिए कागज़ात की सूची तैयार की है। संबंधित कार्यालय से सूची की पुष्टि करें।', '{name} या योजनेसाठी कागदपत्रांची यादी तयार केली आहे. संबंधित कार्यालयात ही यादी तपासून घ्या.'),
     'benefit_state': ('For {name}, the standard state-only payment is {amount} rupees per month for eligible recipients.', '{name} में पात्र लोगों के लिए केवल राज्य योजना की सामान्य राशि {amount} रुपये प्रति माह है।', '{name} या योजनेत पात्र लाभार्थ्यांसाठी केवळ राज्य योजनेची सामान्य रक्कम दरमहा {amount} रुपये आहे.'),
     'benefit_combined': ('For {name}, the standard combined Maharashtra amount is {amount} rupees per month for eligible recipients aged {age} or older.', '{name} में {age} वर्ष या उससे अधिक उम्र के पात्र लोगों के लिए महाराष्ट्र में कुल सामान्य राशि {amount} रुपये प्रति माह है।', '{name} या योजनेत {age} वर्षे किंवा अधिक वयाच्या पात्र लाभार्थ्यांसाठी महाराष्ट्रातील एकत्रित सामान्य रक्कम दरमहा {amount} रुपये आहे.'),
@@ -113,12 +127,32 @@ def say(language: Language, key: str, **values: str | int) -> str:
     return COPY[key][LANGUAGE_INDEX[language]].format(**values)
 
 
+def assessment_summary(language: Language, result: Assessment, name: str, *, detailed: bool = False) -> str:
+    parts = [say(language, result.status.value, name=name)]
+    # Speak only selected evidence. Never send raw applicant amounts to a wording model.
+    for status, key, limit in (
+        ('manual_verification_required', 'review_summary', 2),
+        ('not_satisfied', 'miss_summary', 1),
+        ('satisfied', 'met_summary', 6 if detailed else 2),
+    ):
+        if result.status == AssessmentStatus.OUTSIDE_SUPPORTED_SCOPE:
+            break
+        if status == 'satisfied' and not detailed and result.status != AssessmentStatus.POTENTIALLY_ELIGIBLE:
+            continue
+        labels = list(dict.fromkeys(item.explanation[language] for item in result.criteria if item.status == status))
+        if labels:
+            parts.append(say(language, key, items=', '.join(labels[:limit])))
+    if detailed:
+        parts.append(say(language, 'why_sources'))
+    return ' '.join(parts)
+
+
 def criteria_parts(language: Language, scheme_id: str, name: str) -> dict[str, str]:
     return {key: text[LANGUAGE_INDEX[language]].format(name=name)
             for key, text in CRITERIA_COPY[scheme_id].items()}
 
 
-def document_summary(language: Language, name: str, checklist: Checklist, is_bpl: bool | None) -> str:
+def document_summary(language: Language, name: str, checklist: Checklist, is_bpl: bool | None, *, brief: bool = False) -> str:
     labels = []
     tailored = []
     for doc in checklist.required_documents:
@@ -128,7 +162,9 @@ def document_summary(language: Language, name: str, checklist: Checklist, is_bpl
                 tailored.append(label)
             elif not doc.route:
                 labels.append(label)
-    items = [*labels, *tailored]
+    items = [*(labels[:2] if brief else labels), *tailored]
+    if brief and items:
+        return say(language, 'short_documents', items=', '.join(items))
     return say(language, 'documents', name=name, items=', '.join(items)) if items else say(language, 'document_list', name=name)
 
 

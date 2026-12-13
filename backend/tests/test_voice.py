@@ -297,3 +297,33 @@ def test_tts_failure_preserves_chat_and_can_retry(client, monkeypatch):
     assert reply.json()['status'] == 'degraded' and reply.json()['checklist']
     assert speak(client, key, reply.headers[VOICE_RESPONSE_HEADER]).status_code == 504
     assert chat(client, 'repeat', key)[1].json()['speech_text'] == reply.json()['speech_text']
+
+
+def test_continuous_speech_does_not_retry_transient_provider_errors(client, monkeypatch):
+    calls = []
+
+    def fail(request):
+        calls.append(request.url.path)
+        return httpx.Response(503)
+
+    transport = httpx.AsyncClient(transport=httpx.MockTransport(fail))
+    monkeypatch.setattr(app.state.voice.provider, 'client', transport)
+    try:
+        headers = {'Content-Type': 'audio/wav'}
+        response = client.post('/api/voice/transcribe?continuous=true', content=wav(), headers=headers)
+        assert response.status_code == 502
+        assert calls == ['/speech-to-text']
+
+        response = client.post('/api/voice/transcribe', content=wav(), headers=headers)
+        assert response.status_code == 502
+        assert calls == ['/speech-to-text'] * 3
+
+        key = client.post('/api/conversations').json()['conversation_id']
+        reply = client.post('/api/chat', json={'conversation_id': key, 'message': 'Where do I apply for IGNOAPS?'})
+        response = client.post('/api/voice/synthesize?continuous=true', json={
+            'conversation_id': key, 'response_id': reply.headers[VOICE_RESPONSE_HEADER],
+        })
+        assert response.status_code == 502
+        assert calls == ['/speech-to-text'] * 3 + ['/text-to-speech']
+    finally:
+        client.portal.call(transport.aclose)

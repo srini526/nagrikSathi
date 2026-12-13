@@ -28,11 +28,64 @@ class Intent(StrEnum):
     REPEAT = 'repeat_previous_response'
     RESET = 'reset_conversation'
     CONFIRM_RESET = 'confirm_reset_conversation'
+    REPORT = 'prepare_report'
     UNSUPPORTED = 'unsupported_request'
 
 
 class Contract(BaseModel):
     model_config = ConfigDict(extra='forbid', str_strip_whitespace=True)
+
+
+class OpenRecommendations(Contract):
+    type: Literal['open_recommendations']
+
+
+class OpenAssessment(Contract):
+    type: Literal['open_assessment']
+    scheme_id: SchemeID
+
+
+class OpenChecklist(Contract):
+    type: Literal['open_checklist']
+    scheme_id: SchemeID
+
+
+class OpenApplicationGuidance(Contract):
+    type: Literal['open_application_guidance']
+    scheme_id: SchemeID
+
+
+class OpenReport(Contract):
+    type: Literal['open_report']
+
+
+class OpenApplicantSummary(Contract):
+    type: Literal['open_applicant_summary']
+    confirmed_fields: tuple[InputField, ...] = Field(min_length=1, max_length=9)
+
+
+class ReplayResponse(Contract):
+    type: Literal['replay_response']
+
+
+class ChangeLanguage(Contract):
+    type: Literal['change_language']
+    language: Language
+
+
+class NavigateHome(Contract):
+    type: Literal['navigate_home']
+
+
+class RequestResetConfirmation(Contract):
+    type: Literal['request_reset_confirmation']
+
+
+UiAction = Annotated[
+    OpenRecommendations | OpenAssessment | OpenChecklist | OpenApplicationGuidance | OpenApplicantSummary
+    | OpenReport | ReplayResponse | ChangeLanguage | NavigateHome | RequestResetConfirmation,
+    Field(discriminator='type'),
+]
 
 
 class ChatRequest(Contract):
@@ -56,6 +109,17 @@ class SchemeCard(Contract):
     eligibility_criteria: tuple[Evidence, ...]
 
 
+class SelectedScheme(Contract):
+    id: SchemeID
+    name: str
+
+
+class ApplicantProgress(Contract):
+    confirmed_fields: tuple[InputField, ...] = ()
+    missing_fields: tuple[InputField, ...] = ()
+    scheme: SelectedScheme | None = None
+
+
 class ChatResponse(Contract):
     conversation_id: ConversationID
     intent: Intent
@@ -65,6 +129,7 @@ class ChatResponse(Contract):
     scheme_ids: tuple[str, ...] = ()
     active_scheme_id: SchemeID | None = None
     applicant_changed: bool = False
+    screening_changed: bool = False
     scheme_cards: tuple[SchemeCard, ...] = ()
     eligibility: Assessment | None = None
     candidate_assessments: tuple[Assessment, ...] = ()
@@ -75,6 +140,10 @@ class ChatResponse(Contract):
     suggested_next_question: str | None = None
     needs_clarification: bool = False
     status: Literal['ok', 'degraded', 'unsupported', 'rejected'] = 'ok'
+
+    applicant_progress: ApplicantProgress | None = Field(default=None, exclude_if=lambda progress: progress is None)
+    provider_failed: Literal[True] | None = Field(default=None, exclude_if=lambda failed: failed is None)
+    ui_actions: tuple[UiAction, ...] = Field(default=(), max_length=1, exclude_if=lambda actions: not actions)
 
     @model_validator(mode='after')
     def validate_response(self) -> 'ChatResponse':
@@ -87,6 +156,24 @@ class ChatResponse(Contract):
         if any(result and result.scheme_id not in self.scheme_ids
                for result in (self.eligibility, self.checklist, *self.candidate_assessments)):
             raise ValueError('Assessments and checklists must reference a displayed scheme')
+        for action in self.ui_actions:
+            if isinstance(action, (OpenAssessment, OpenChecklist, OpenApplicationGuidance)):
+                if action.scheme_id != self.active_scheme_id or action.scheme_id not in self.scheme_ids:
+                    raise ValueError('Action requires the active displayed scheme')
+            if isinstance(action, OpenAssessment) and (not self.eligibility or self.eligibility.scheme_id != action.scheme_id):
+                raise ValueError('Action requires a current assessment')
+            if isinstance(action, OpenChecklist) and (not self.checklist or self.checklist.scheme_id != action.scheme_id):
+                raise ValueError('Action requires a current checklist')
+            if isinstance(action, OpenApplicationGuidance) and not self.application_steps:
+                raise ValueError('Action requires application guidance')
+            if isinstance(action, OpenReport) and self.intent != Intent.REPORT:
+                raise ValueError('Report action requires a report request')
+            if isinstance(action, OpenRecommendations) and not self.candidate_assessments:
+                raise ValueError('Action requires current recommendations')
+            if isinstance(action, ChangeLanguage) and action.language != self.language:
+                raise ValueError('Action language must match reply')
+            if self.status in {'unsupported', 'rejected'}:
+                raise ValueError('An unsupported or rejected response cannot authorize an action')
         return self
 
 
@@ -155,7 +242,9 @@ class Turn(TypedDict, total=False):
     semantic_called: bool
     facts_changed: bool
     applicant_changed: bool
+    screening_changed: bool
     named_schemes: tuple[str, ...]
     uncertain_schemes: tuple[str, ...]
     details_requested: bool
     replay: bool
+    ui_command: Literal['home', 'summary', 'missing_position', 'ambiguous', 'report']

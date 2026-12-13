@@ -8,16 +8,18 @@ from pydantic import ValidationError
 from schemes.checklists import generate_checklist
 from schemes.eligibility import assess
 from schemes.knowledge import KnowledgeBase
-from schemes.models import Applicant, AssessmentStatus, BeneficiaryCategory, ChecklistRequest
+from schemes.models import Applicant, Assessment, AssessmentStatus, BeneficiaryCategory, ChecklistRequest, InputField
 
+from .actions import HOME, NEGATED, POSITION, POSITIONS, SUMMARY, control_response, data_action, is_report_request, local_action_intent, requested_artifacts
 from .interpret import (
     DETAIL, INJECTION, NEW_SEARCH, PERSONAL, SENSITIVE, UNCERTAIN, Facts, applicant_with_facts, has_any, identify_language,
     local_intent, parse_facts, plain_digits, requested_language,
 )
-from .models import ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
+from .models import ApplicantProgress, SelectedScheme, ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
 from .providers import InvalidProviderOutput, ProviderError, Settings, WorkersAI
 from .retrieval import SchemeRetriever, normalize
-from .wording import benefit_summary, criteria_parts, document_summary, say
+from .timing import time_stage
+from .wording import assessment_summary, benefit_summary, criteria_parts, document_summary, say
 
 TOPIC = {
     Intent.DISCOVERY: 'eligibility', Intent.INFORMATION: 'eligibility',
@@ -34,6 +36,35 @@ CLASSIFY = (
     'Use unsupported_request for unrelated questions, changes to rules, application submission or private data. '
     'Never decide eligibility. Use reply_language only for a request to change reply language.'
 )
+
+
+RANK = {
+    AssessmentStatus.POTENTIALLY_ELIGIBLE: 0,
+    AssessmentStatus.REQUIRES_MANUAL_VERIFICATION: 1,
+    AssessmentStatus.INSUFFICIENT_INFORMATION: 2,
+    AssessmentStatus.CRITERIA_NOT_MET: 3,
+    AssessmentStatus.OUTSIDE_SUPPORTED_SCOPE: 4,
+}
+
+
+def recommendation_key(result: Assessment) -> tuple:
+    # Prefer more complete evidence within a status. Never rank by the payment amount.
+    return (RANK[result.status], len(result.missing_information), -len(result.matched_criteria), result.scheme_id)
+
+
+def discovery_question(results: tuple[Assessment, ...], applicant: Applicant, skip: str | None) -> InputField | None:
+    missing = [item.missing_information for item in results
+               if item.status == AssessmentStatus.INSUFFICIENT_INFORMATION]
+    # The rule tree includes conditional alternatives. Ask broad screening questions
+    # before sensitive ones, and only ask about disability when that route applies.
+    priority: tuple[InputField, ...] = (
+        'age', 'state', 'is_bpl', 'has_other_monthly_government_benefit',
+        'maharashtra_residency_years', 'annual_income_inr', 'beneficiary_category', 'disability_percent',
+    )
+    options = [field for field in priority if getattr(applicant, field) is None
+               and any(field in group for group in missing)
+               and (field != 'disability_percent' or applicant.beneficiary_category == BeneficiaryCategory.DISABILITY)]
+    return min(options, key=lambda field: (field == skip, -sum(field in group for group in missing)), default=None)
 
 
 def new_context() -> Context:
@@ -77,7 +108,26 @@ class ConversationGraph:
                 'conversation_id': request.conversation_id, 'message': request.message,
                 'requested_language': request.language, 'confirm_reset': request.confirm_reset, 'context': context,
             }, config={'recursion_limit': 10})
-        return result['context'], result['response']
+        current, response = result['context'], result['response']
+        if self.settings.finale_actions:
+            progress = ApplicantProgress()
+            if current['pending'] != 'applicant':
+                confirmed = tuple(current['applicant'].model_dump(exclude_none=True))
+                pending = current['pending']
+                scheme = self.knowledge.get_scheme(current['scheme_id']) if current['scheme_id'] and pending != 'scheme' else None
+                assessment = current['last_assessment']
+                if scheme and assessment and assessment.scheme_id == scheme.id:
+                    missing = assessment.missing_information
+                elif pending in Applicant.model_fields:
+                    missing = (pending,)
+                else:
+                    missing = ()
+                progress = ApplicantProgress(confirmed_fields=confirmed,
+                    missing_fields=tuple(field for field in missing if field not in confirmed),
+                    scheme=SelectedScheme(id=scheme.id, name=getattr(scheme.localization.names, response.language)) if scheme else None,
+                )
+            response = response.model_copy(update={'applicant_progress': progress})
+        return current, response
 
     def validate_input(self, turn: Turn) -> dict:
         message = plain_digits(turn['message'])
@@ -99,11 +149,44 @@ class ConversationGraph:
         context = old_context.copy()
         text = normalize(turn['message'])
         named = self.retrieval.named_schemes(text)
+        guided = self.settings.finale_recommendations
+        previous = context['previous_response']
+        actions = self.settings.finale_actions
+        offered = previous.scheme_ids if (guided or actions) and previous and previous.candidate_assessments else ()
+        position = POSITION.fullmatch(text) if actions and not named else None
+        if actions and self.settings.finale_report and is_report_request(text):
+            return {'intent': Intent.REPORT, 'action': Intent.REPORT, 'context': context, 'ui_command': 'report'}
+        if actions:
+            commands = [key for key, pattern in (('home', HOME), ('summary', SUMMARY)) if pattern.fullmatch(text)]
+            if len(requested_artifacts(text)) > 1 or NEGATED.search(text) or (has_any(text, ('and', 'आणि', 'और')) and sum(
+                bool(re.search(pattern, text)) for pattern in (r'reset|start a new|नवीन संवाद', r'home|मुख्य पान', r'repeat|पुन्हा|दोबारा', r'switch|मध्ये बोला')
+            ) > 1):
+                commands = ['ambiguous']
+            if position and POSITIONS[position[1]] >= len(offered) and not position[1].isdigit():
+                commands = ['missing_position']
+            if commands:
+                return {'intent': Intent.FOLLOW_UP, 'action': Intent.FOLLOW_UP,
+                        'context': context, 'ui_command': commands[0]}
+        if position and POSITIONS[position[1]] < len(offered) and not (
+                position[1].isdigit() and text == position[1] and context['pending']):
+            named = (offered[POSITIONS[position[1]]],)
+        ordinal = bool(position and named)
+        if offered and not named:
+            for position, phrases in enumerate((
+                ('first', 'first one', 'the first one', 'पहिली', 'पहिली योजना', 'पहली', 'पहली योजना', 'pehli'),
+                ('second', 'second one', 'the second one', 'दुसरी', 'दुसरी योजना', 'दूसरी', 'दूसरी योजना', 'dusri'),
+                ('third', 'third one', 'the third one', 'तिसरी', 'तिसरी योजना', 'तीसरी', 'तीसरी योजना'),
+            )):
+                if position < len(offered) and text in phrases:
+                    ordinal = True
+                    named = (offered[position],)
+                    break
         uncertain = self.retrieval.fuzzy_schemes(text) if not named else ()
-        intent = local_intent(text, bool(named))
+        local_action = local_action_intent(text) if actions else None
+        intent = Intent.INFORMATION if ordinal else local_action or local_intent(text, bool(named))
         switch = requested_language(text)
         language = switch or turn['language']
-        if intent == Intent.RESET and turn.get('confirm_reset') is False:
+        if intent == Intent.RESET and (actions or turn.get('confirm_reset') is False):
             intent = Intent.CONFIRM_RESET
         if intent in {Intent.RESET, Intent.REPEAT, Intent.CONFIRM_RESET} or switch and intent is None:
             intent = intent or Intent.LANGUAGE
@@ -112,7 +195,20 @@ class ConversationGraph:
                 'context': new_context() if intent == Intent.RESET else context | {'language': language},
             }
 
-        facts = parse_facts(turn['message'], context)
+        choosing = bool(len(named) == 1 and named[0] in offered and intent == Intent.INFORMATION
+                        and (ordinal or any(text == normalize(alias) for alias in self.retrieval.aliases[named[0]])
+                             or has_any(text, ('choose', 'select', 'pick', 'निवडा', 'चुनें'))))
+        why = self.settings.finale_explanations and bool(
+            intent == Intent.ELIGIBILITY and has_any(text, ('why', 'पात्र का', 'का पात्र', 'क्यों', 'kyun', 'kyon'))
+            or (context['last_assessment'] or offered) and text in {
+                'why', 'why is that', 'explain my result', 'why not', 'का', 'कारण सांगा', 'क्यों', 'क्यों नहीं', 'kyun',
+            }
+        )
+        if choosing or why:
+            intent = Intent.ELIGIBILITY
+        # A selected name must never become the answer to a pending state question.
+        parsing = context | {'pending': None} if (named or why) and context['pending'] == 'state' else context
+        facts = parse_facts(turn['message'], parsing)
         if intent == Intent.CRITERIA and facts.subject is None:
             facts = Facts()
         changed_subject = facts.subject is not None and (
@@ -131,8 +227,10 @@ class ConversationGraph:
             if 'age' in facts.values and 'maharashtra_residency_years' not in facts.values:
                 applicant = applicant_with_facts(applicant.model_copy(update={'maharashtra_residency_years': None}), facts)
             else:
+                applicant = context['applicant'].model_copy(update={'maharashtra_residency_years': None})
                 clarification = 'maharashtra_residency_years'
-        facts_changed = applicant != old_context['applicant'] or changed_subject
+        facts_changed = (applicant != old_context['applicant'] or changed_subject
+                         or bool(facts.district and facts.district != old_context['district']))
         context.update(applicant=applicant, district=facts.district or context['district'])
         if clarification:
             context.update(pending=clarification, pending_income=facts.unconfirmed_income)
@@ -148,10 +246,12 @@ class ConversationGraph:
             elif text in {'no', 'nope', 'नाही', 'नहीं', 'नही', 'nahi', 'nahin'}:
                 context.update(pending=None, candidates=(), ambiguities=())
                 intent = Intent.DISCOVERY
-        new_search = has_any(text, NEW_SEARCH)
-        if new_search and not named:
-            context.update(scheme_id=None, pending=None, pending_income=None, candidates=())
+        new_search = has_any(text, NEW_SEARCH) or (guided and text in {'पेन्शन योजना शोधा', 'पेंशन योजनाएँ खोजें'})
+        if (new_search or local_action == Intent.DISCOVERY) and not named and intent != Intent.COMPARE:
+            context.update(scheme_id=None, pending=None, pending_income=None, candidates=(), last_assessment=None, last_checklist=None)
             intent = Intent.DISCOVERY
+        if guided and not named and 'has_other_monthly_government_benefit' in facts.values and intent == Intent.BENEFITS:
+            intent = Intent.FOLLOW_UP
         if pending_scheme and len(named) == 1 and intent == Intent.INFORMATION:
             intent = Intent.FOLLOW_UP
         elif not named and (facts.values or clarification or changed_subject) and intent in {None, Intent.DISCOVERY}:
@@ -160,11 +260,15 @@ class ConversationGraph:
             text, ('tell me more', 'and then', 'next', 'और बताइए', 'आगे', 'पुढे', 'अधिक सांगा'),
         ):
             intent = Intent.FOLLOW_UP
+        if (guided and intent is None and context['pending'] and not named
+                and text in {'yes', 'no', 'हो', 'नाही', 'हाँ', 'नहीं', 'haan', 'nahi'}):
+            intent = Intent.ELIGIBILITY
         if intent == Intent.DISCOVERY and context['scheme_id'] and not new_search:
             intent = Intent.INFORMATION
 
         error = None
-        semantic = not named and not facts.values and not clarification and (
+        local_screening = why or guided and intent in {Intent.DISCOVERY, Intent.ELIGIBILITY} and not uncertain
+        semantic = not local_screening and not named and not facts.values and not clarification and (
             intent in {None, Intent.DISCOVERY, Intent.INFORMATION} or bool(uncertain)
             or (turn['detected_language'] == 'mixed' and intent in {Intent.ELIGIBILITY, Intent.CRITERIA})
         )
@@ -232,7 +336,7 @@ class ConversationGraph:
         selected = named[0] if len(named) == 1 and action != Intent.COMPARE else None
         if not named and not uncertain and action not in {Intent.DISCOVERY, Intent.COMPARE}:
             selected = context['scheme_id']
-        if (not selected and not uncertain and action == Intent.ELIGIBILITY and not named and
+        if (not guided and not selected and not uncertain and action == Intent.ELIGIBILITY and not named and
                 context['last_intent'] == Intent.DISCOVERY and applicant.is_bpl is True and applicant.age is not None
                 and assess(self.knowledge, self.knowledge.get_scheme('ignoaps'), applicant).status
                 in {AssessmentStatus.INSUFFICIENT_INFORMATION, AssessmentStatus.POTENTIALLY_ELIGIBLE}):
@@ -255,7 +359,8 @@ class ConversationGraph:
             'selected_scheme': selected, 'named_schemes': named, 'applicant': applicant,
             'clarify': clarification, 'facts_changed': facts_changed, 'error': error,
             'applicant_changed': changed_subject,
-            'uncertain_schemes': uncertain, 'details_requested': has_any(text, DETAIL),
+            'screening_changed': (guided or actions or self.settings.finale_explanations) and bool(facts_changed or clarification),
+            'uncertain_schemes': uncertain, 'details_requested': bool(why) or has_any(text, DETAIL),
             'semantic_called': semantic and self.provider.enabled,
         }
 
@@ -270,38 +375,55 @@ class ConversationGraph:
         return 'generate_response'
 
     async def retrieve_schemes(self, turn: Turn) -> dict:
-        selected = turn.get('selected_scheme')
-        topic = TOPIC[turn['action']]
-        uncertain = turn.get('uncertain_schemes', ())
-        scheme_ids = (selected,) if selected else turn['named_schemes'] or uncertain
-        # Embeddings may rank unresolved catalog candidates. They never select a scheme by themselves.
-        semantic = len(uncertain) > 1 and not turn.get('facts_changed') and not turn.get('clarify')
-        query = self.mask_numbers(turn['message']) if semantic else topic
-        result = await self.retrieval.search(query, scheme_ids=scheme_ids, topic=topic, semantic=semantic)
-        sources = self.knowledge.references(
-            source_id for doc in result.documents for source_id in doc.metadata['source_ids']
-        )
-        return {
-            'documents': result.documents, 'sources': sources,
-            'error': turn.get('error') or ('retrieval_fallback' if result.used_fallback else None),
-        }
+        with time_stage('retrieval'):
+            selected = turn.get('selected_scheme')
+            topic = TOPIC[turn['action']]
+            uncertain = turn.get('uncertain_schemes', ())
+            scheme_ids = (selected,) if selected else turn['named_schemes'] or uncertain
+            if (self.settings.finale_recommendations and not selected and not uncertain
+                    and turn['action'] in {Intent.DISCOVERY, Intent.ELIGIBILITY, Intent.COMPARE}):
+                # Scope screening by the catalog, independently of keyword hits and top-k.
+                ids = turn['named_schemes'] or tuple(scheme.id for scheme in self.knowledge.schemes)
+                docs = tuple(doc for doc in self.retrieval.documents
+                             if doc.metadata['topic'] == topic and doc.metadata['scheme_id'] in ids)
+                return {'documents': docs, 'sources': self.knowledge.references(
+                    source for doc in docs for source in doc.metadata['source_ids'])}
+            # Embeddings may rank unresolved catalog candidates. They never select a scheme by themselves.
+            semantic = len(uncertain) > 1 and not turn.get('facts_changed') and not turn.get('clarify')
+            query = self.mask_numbers(turn['message']) if semantic else topic
+            result = await self.retrieval.search(query, scheme_ids=scheme_ids, topic=topic, semantic=semantic)
+            sources = self.knowledge.references(
+                source_id for doc in result.documents for source_id in doc.metadata['source_ids']
+            )
+            return {
+                'documents': result.documents, 'sources': sources,
+                'error': turn.get('error') or ('retrieval_fallback' if result.used_fallback else None),
+            }
 
     def assess_eligibility(self, turn: Turn) -> dict:
         selected = turn.get('selected_scheme')
         scheme = self.knowledge.get_scheme(selected) if selected else None
+        explain = self.settings.finale_explanations
         if turn.get('clarify') or turn.get('uncertain_schemes'):
             return {}
         if scheme is None:
             if turn['action'] not in {Intent.DISCOVERY, Intent.ELIGIBILITY, Intent.COMPARE}:
                 return {}
+            if self.settings.finale_recommendations:
+                ids = turn['named_schemes']
+                results = tuple(assess(self.knowledge, scheme, turn['applicant'], explain=explain)
+                                for scheme in self.knowledge.schemes if not ids or scheme.id in ids)
+                if turn['action'] != Intent.COMPARE:
+                    results = tuple(sorted(results, key=recommendation_key))
+                return {'candidate_assessments': results}
             return {'candidate_assessments': tuple(
-                assess(self.knowledge, candidate, turn['applicant'])
+                assess(self.knowledge, candidate, turn['applicant'], explain=explain)
                 for doc in turn['documents']
                 if (candidate := self.knowledge.get_scheme(doc.metadata['scheme_id'])) is not None
             )}
         if turn['action'] != Intent.ELIGIBILITY and not turn['facts_changed']:
             return {}
-        assessment = assess(self.knowledge, scheme, turn['applicant'])
+        assessment = assess(self.knowledge, scheme, turn['applicant'], explain=explain)
         return {'assessment': assessment, 'missing_information': assessment.missing_information}
 
     @staticmethod
@@ -340,17 +462,28 @@ class ConversationGraph:
             for scheme_id in dict.fromkeys(doc.metadata['scheme_id'] for doc in turn.get('documents', ()))
             if (scheme := self.knowledge.get_scheme(scheme_id)) is not None
         )
+        if self.settings.finale_recommendations and candidate_assessments:
+            by_id = {card.id: card for card in cards}
+            cards = tuple(by_id[item.scheme_id] for item in candidate_assessments)
         selected = turn.get('selected_scheme')
         scheme = self.knowledge.get_scheme(selected) if selected else None
         name = getattr(scheme.localization.names, language) if scheme else ''
-        if error == 'sensitive_input':
+        if turn.get('ui_command'):
+            speech, actions = control_response(turn, context)
+            return {'response': ChatResponse(
+                conversation_id=turn['conversation_id'], intent=intent, language=language,
+                display_text=speech, speech_text=speech, ui_actions=actions,
+            ), 'context': context}
+        if self.settings.finale_actions and intent == Intent.REPEAT:
+            speech = say(language, 'no_previous')
+        elif error == 'sensitive_input':
             speech = say(language, 'sensitive')
         elif intent == Intent.REPEAT:
             previous = context['previous_response']
             if previous:
                 context['language'] = language
                 if previous.language == language:
-                    return {'response': previous.model_copy(update={'intent': intent, 'applicant_changed': False}), 'context': context}
+                    return {'response': previous.model_copy(update={'intent': intent, 'applicant_changed': False, 'screening_changed': False}), 'context': context}
                 previous_action = context['last_intent'] if previous.intent == Intent.FOLLOW_UP else previous.intent
                 replay = await self.generate_response(turn | {
                     'intent': previous.intent, 'action': previous_action,
@@ -389,6 +522,26 @@ class ConversationGraph:
                     for card in cards for parts in (criteria_parts(language, card.id, card.name),)
                 )
                 key = None
+            elif self.settings.finale_recommendations:
+                key = discovery_question(candidate_assessments, context['applicant'],
+                                         None if turn.get('facts_changed') else context['last_question'])
+                if matches:
+                    names = {card.id: card.name for card in cards}
+                    speech = ' '.join(
+                        assessment_summary(language, item, names[item.scheme_id]) if item.criteria
+                        else say(language, item.status.value, name=names[item.scheme_id])
+                        for item in matches
+                    )
+                    if len(matches) > 1:
+                        speech += ' ' + say(language, 'coordination')
+                    if not key:
+                        speech += ' ' + say(language, 'select_match')
+                elif key:
+                    speech = say(language, 'continue_discovery')
+                elif all(item.status == AssessmentStatus.OUTSIDE_SUPPORTED_SCOPE for item in candidate_assessments):
+                    speech = say(language, 'outside_supported_scope')
+                else:
+                    speech = say(language, 'no_match')
             elif action == Intent.DISCOVERY and intent != Intent.FOLLOW_UP and not context['last_question']:
                 speech = say(language, 'discovery', names=', '.join(card.name for card in cards))
                 key = next((field for field in ('age', 'is_bpl', *missing)
@@ -417,12 +570,15 @@ class ConversationGraph:
             question = say(language, 'choose_scheme')
             context['pending'] = 'scheme'
         elif action == Intent.ELIGIBILITY and assessment is not None:
-            conflicting = any(
-                reason.startswith(('National guidance starts', 'The department page says below'))
-                for reason in assessment.reasons
-            )
-            key = 'source_conflict' if conflicting and not assessment.missing_information else assessment.status.value
-            speech = say(language, key, name=name)
+            if assessment.criteria:
+                speech = assessment_summary(language, assessment, name, detailed=turn.get('details_requested', False))
+            else:
+                conflicting = any(
+                    reason.startswith(('National guidance starts', 'The department page says below'))
+                    for reason in assessment.reasons
+                )
+                key = 'source_conflict' if conflicting and not assessment.missing_information else assessment.status.value
+                speech = say(language, key, name=name)
             if assessment.missing_information:
                 context['pending'] = assessment.missing_information[0]
                 question = say(language, context['pending'])
@@ -484,7 +640,9 @@ class ConversationGraph:
             order = ('answer', 'next_step')
         if action == Intent.BENEFITS and turn.get('semantic_called'):
             facts['next_step'] = say(language, 'more_details')
-        if (len(facts) > 1 and not question and not error and self.provider.enabled and not turn.get('replay')
+        known_wording = (self.settings.finale_short_speech and scheme is not None
+                         and not turn.get('semantic_called') and action in {Intent.INFORMATION, Intent.CRITERIA})
+        if (not known_wording and len(facts) > 1 and not (assessment and assessment.criteria) and not question and not error and self.provider.enabled and not turn.get('replay')
                 and (action in {Intent.INFORMATION, Intent.CRITERIA} or turn.get('semantic_called') or turn.get('details_requested'))):
             try:
                 wording = await self.provider.structured(
@@ -524,7 +682,7 @@ class ConversationGraph:
             displayed = self.knowledge.get_scheme(card.id)
             source_ids.update(source_id for item in (displayed.description, *card.eligibility_criteria, *card.limitations)
                               for source_id in item.source_ids)
-        for result in (assessment, checklist):
+        for result in (assessment, checklist, *candidate_assessments):
             if result:
                 source_ids.update(source.id for source in result.sources)
         source_ids.update(source_id for item in (*benefits, *steps) for source_id in item.source_ids)
@@ -532,16 +690,28 @@ class ConversationGraph:
             error = error or 'provider_unavailable'
         status = ('rejected' if error == 'sensitive_input' else
                   'degraded' if error else 'unsupported' if intent == Intent.UNSUPPORTED else 'ok')
+        spoken = speech
+        if (self.settings.finale_short_speech and not turn.get('details_requested') and not turn.get('clarify')
+                and not has_any(normalize(turn['message']), ('all documents', 'सर्व कागदपत्रे', 'सभी दस्तावेज'))):
+            if checklist is not None:
+                spoken = document_summary(language, name, checklist, context['applicant'].is_bpl, brief=True)
+            elif assessment is not None and assessment.status == AssessmentStatus.INSUFFICIENT_INFORMATION and question:
+                spoken = say(language, 'short_check_pending', question=question)
         response = ChatResponse(
             conversation_id=turn['conversation_id'], intent=intent, language=language,
-            display_text=speech, speech_text=speech, scheme_ids=tuple(card.id for card in cards), scheme_cards=cards,
+            display_text=speech, speech_text=spoken, scheme_ids=tuple(card.id for card in cards), scheme_cards=cards,
             active_scheme_id=context['scheme_id'] if context['pending'] != 'scheme' else None,
-            applicant_changed=turn.get('applicant_changed', False),
+            applicant_changed=turn.get('applicant_changed', False), screening_changed=turn.get('screening_changed', False),
             eligibility=assessment, candidate_assessments=candidate_assessments,
             checklist=checklist, benefits=benefits, application_steps=steps,
             sources=self.knowledge.references(source_ids), suggested_next_question=question,
             needs_clarification=question is not None, status=status,
+            provider_failed=True if self.provider.enabled and error in {
+                'provider_unavailable', 'retrieval_fallback', 'invalid_provider_output',
+            } else None,
         )
+        if self.settings.finale_actions and (ui_action := data_action(response, action)):
+            response = response.model_copy(update={'ui_actions': (ui_action,)})
         if turn['message'] and intent != Intent.RESET:
             context['language'] = language
             if intent not in {Intent.REPEAT, Intent.LANGUAGE, Intent.UNSUPPORTED, Intent.CONFIRM_RESET}:

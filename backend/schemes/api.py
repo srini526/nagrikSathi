@@ -54,9 +54,9 @@ async def scheme_details(scheme_id: Identifier, knowledge: Knowledge) -> SchemeD
 
 
 @router.post("/eligibility/check")
-async def check_eligibility(body: EligibilityRequest, knowledge: Knowledge) -> Assessment:
+async def check_eligibility(body: EligibilityRequest, knowledge: Knowledge, request: Request) -> Assessment:
     scheme = get_scheme_or_404(knowledge, body.scheme_id)
-    return assess(knowledge, scheme, body.applicant)
+    return assess(knowledge, scheme, body.applicant, explain=request.app.state.settings.finale_explanations)
 
 
 @router.post("/checklist/generate")

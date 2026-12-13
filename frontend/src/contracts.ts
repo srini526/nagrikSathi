@@ -25,7 +25,17 @@ export type AssessmentStatus =
 export type ApplicantField =
   | 'state' | 'age' | 'annual_income_inr' | 'is_bpl' | 'beneficiary_category'
   | 'maharashtra_residency_years' | 'disability_percent' | 'has_other_monthly_government_benefit'
+export type Criterion = Evidence & {
+  id: string
+  field: ApplicantField
+  route: string | null
+  status: 'satisfied' | 'not_satisfied' | 'information_required' | 'manual_verification_required' | 'not_applicable'
+  explanation: Record<Language, string>
+}
 export type Assessment = {
+  criteria?: Criterion[]
+  sources?: Source[]
+  suggested_next_question?: string | null
   scheme_id: string
   status: AssessmentStatus
   reasons: string[]
@@ -47,9 +57,38 @@ export type Checklist = {
   sources: Source[]
   disclaimer: string
 }
+export type UiAction =
+  | { type: 'open_report' | 'open_recommendations' | 'navigate_home' | 'replay_response' | 'request_reset_confirmation' }
+  | { type: 'open_assessment' | 'open_checklist' | 'open_application_guidance'; scheme_id: 'ignoaps' | 'shravan_bal' | 'sanjay_gandhi' }
+  | { type: 'open_applicant_summary'; confirmed_fields: ApplicantField[] }
+  | { type: 'change_language'; language: Language }
+
+export type ApplicantProgress = {
+  confirmed_fields: ApplicantField[]
+  missing_fields: ApplicantField[]
+  scheme: { id: string; name: string } | null
+}
+
+export type CitizenReport = {
+  generated_at: string
+  verified_on: string
+  applicant_progress: ApplicantProgress
+  age: number | null
+  maharashtra_residency_years: number | null
+  is_bpl: boolean | null
+  has_other_monthly_government_benefit: boolean | null
+  assessment: Assessment
+  checklist: Checklist
+  sources: Source[]
+}
+
 export type ChatReply = {
+  applicant_progress?: ApplicantProgress
+  ui_actions?: UiAction[]
+  provider_failed?: true
   active_scheme_id?: string | null
   applicant_changed?: boolean
+  screening_changed?: boolean
   conversation_id: string
   intent: string
   language: Language
@@ -64,4 +103,4 @@ export type ChatReply = {
   status: 'ok' | 'degraded' | 'unsupported' | 'rejected'
 }
 export type SubmittedReply = { message: ChatReply; voiceId: string | null }
-export type Turn = { id: number; input: string | null; language: Language; reply: SubmittedReply }
+export type Turn = { action?: UiAction; superseded?: boolean; id: number; input: string | null; language: Language; reply: SubmittedReply }

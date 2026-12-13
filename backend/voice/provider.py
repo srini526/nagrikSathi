@@ -11,6 +11,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from chat.interpret import SENSITIVE, plain_digits
 from chat.models import Language
+from chat.providers import continuous_voice
 
 LANGUAGE_CODES: dict[Language, str] = {'en': 'en-IN', 'hi': 'hi-IN', 'mr': 'mr-IN'}
 MAX_TTS_BYTES = 4 * 1024 * 1024
@@ -78,7 +79,9 @@ class Sarvam:
 
         timeout = self.settings.voice_timeout_seconds
         headers = {'api-subscription-key': self.settings.sarvam_api_key.get_secret_value().strip()}
-        for attempt in range(2):
+        attempts = 1 if continuous_voice.get() else 2
+        for attempt in range(attempts):
+            last_attempt = attempt == attempts - 1
             try:
                 async with asyncio.timeout(timeout):
                     async with self.client.stream('POST', f'https://api.sarvam.ai/{path}', headers=headers,
@@ -95,7 +98,7 @@ class Sarvam:
                 # A timeout may occur after the provider has billed the request.
                 raise VoiceError(504, 'The speech provider timed out. Please try again.') from None
             except httpx.ConnectError:
-                if attempt:
+                if last_attempt:
                     raise VoiceError(502, 'Could not reach the speech provider. Please try again.') from None
             except (httpx.TransportError, httpx.DecodingError):
                 raise VoiceError(502, 'Could not use the speech provider response. Please try again.') from None
@@ -108,7 +111,7 @@ class Sarvam:
                                      retry if re.fullmatch(r'\d{1,5}', retry) else '5')
                 if status == 400 and path == 'speech-to-text':
                     raise VoiceError(422, 'The speech provider could not transcribe this recording. Try again or type your message.')
-                if status != 503 or attempt:
+                if status != 503 or last_attempt:
                     raise VoiceError(502, 'The speech provider could not complete the request.')
             await asyncio.sleep(.2)
         raise VoiceError(502, 'The speech provider could not complete the request.')

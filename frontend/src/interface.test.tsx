@@ -54,6 +54,76 @@ describe('localized scheme UI', () => {
     expect(assessmentLabel('potentially_eligible', 'en')).toBe('May be eligible')
   })
 
+  it('offers a localized selection for each current candidate without changing the applicant', () => {
+    const onChoose = vi.fn()
+    const other = { ...example.scheme_cards[0], id: 'shravan_bal', name: 'श्रवण बाल' }
+    const scheme_cards = [...example.scheme_cards, other]
+    const reply: ChatReply = { ...example, checklist: null, scheme_cards,
+      candidate_assessments: scheme_cards.map(({ id }) => ({
+        scheme_id: id, status: 'insufficient_information', matched_criteria: [], unmet_criteria: [],
+        reasons: [], missing_information: ['age'], related_schemes: [], disclaimer: 'Preliminary',
+      })) }
+    act(() => root.render(<SchemeInformation reply={reply} t={translator('hi')} language="hi" onChoose={onChoose}
+      progress={{}} printActive={false} onToggle={vi.fn()} onPrint={vi.fn()} />))
+    const choices = host.querySelectorAll<HTMLButtonElement>('.scheme-card > button')
+    expect(choices).toHaveLength(2)
+    expect(choices[1].getAttribute('aria-label')).toContain(other.name)
+    act(() => choices[1].click())
+    expect(onChoose).toHaveBeenCalledWith('पात्रता जाँचें श्रवण बाल')
+  })
+
+  it.each([
+    ['potentially_eligible', 'satisfied', 'nextDocuments'],
+    ['requires_manual_verification', 'manual_verification_required', 'nextReview'],
+    ['insufficient_information', 'information_required', 'nextFact'],
+    ['criteria_not_met', 'not_satisfied', 'nextCorrect'],
+    ['outside_supported_scope', 'not_satisfied', 'nextState'],
+  ] as const)('shows %s with an actionable, localized, cited explanation', (status, ruleStatus, next) => {
+    for (const language of ['mr', 'hi', 'en'] as const) {
+      const t = translator(language)
+      const explanation = { en: 'Age rule', mr: 'वयाची अट', hi: 'उम्र की शर्त' }
+      const reply: ChatReply = { ...example, language, checklist: null, eligibility: {
+        scheme_id: 'ignoaps', status, missing_information: status === 'insufficient_information' ? ['age'] : [],
+        matched_criteria: [], unmet_criteria: [], related_schemes: [], reasons: [], disclaimer: 'Preliminary only.',
+        sources: example.sources, criteria: [{
+          id: 'ignoaps.1', field: 'age', status: ruleStatus, route: 'ignoaps.1',
+          text: 'Original requirement', source_ids: ['official'], explanation,
+        }],
+      } }
+      act(() => root.render(<SchemeInformation reply={reply} language={language} t={t}
+        progress={{}} printActive={false} onToggle={vi.fn()} onPrint={vi.fn()} />))
+      expect(host.querySelector('.eligibility-status')?.textContent).toBe(assessmentLabel(status, language))
+      expect(host.querySelector('.next-action')?.textContent).toContain(t(next))
+      expect(host.querySelector('.decision-note')?.textContent).toContain(t('officialDecision'))
+      const group = host.querySelector('[data-outcome="' + ruleStatus + '"]')!
+      expect(group.textContent).toContain('Original requirement')
+      if (ruleStatus !== 'information_required') expect(group.textContent).toContain(explanation[language])
+      expect(group.querySelector('a')?.href).toBe(example.sources[0].url)
+      expect(group.querySelector('summary')?.textContent).toBeTruthy()
+    }
+  })
+
+  it('keeps different candidate explanations collapsed and separates unused routes from failures', () => {
+    const scheme_cards = [example.scheme_cards[0], { ...example.scheme_cards[0], id: 'shravan_bal', name: 'श्रवण बाल' }]
+    const reply: ChatReply = { ...example, scheme_cards, checklist: null, candidate_assessments:
+      scheme_cards.map(({ id }) => ({
+        scheme_id: id, status: 'potentially_eligible', missing_information: [], reasons: [], related_schemes: [],
+        matched_criteria: [], unmet_criteria: [], disclaimer: 'Preliminary', sources: example.sources,
+        criteria: [{ id: id + '.1', field: 'annual_income_inr', status: 'not_applicable', text: 'Unused income route',
+          source_ids: ['official'], route: id + '.1', explanation: { en: 'Unused', mr: 'लागू नाही', hi: 'लागू नहीं' } }],
+      })) }
+    act(() => root.render(<SchemeInformation reply={reply} t={translator('hi')} language="hi"
+      progress={{}} printActive={false} onToggle={vi.fn()} onPrint={vi.fn()} />))
+    expect(host.querySelectorAll('.scheme-card > .eligibility-status')).toHaveLength(2)
+    expect(host.querySelector('.scheme-card details[open]')).toBeNull()
+    expect(host.querySelector('[data-outcome="not_satisfied"]')).toBeNull()
+    expect(host.textContent).toContain(translator('hi')('unusedRoutes'))
+    for (const card of scheme_cards) {
+      const label = translator('hi')('whyResult') + ' · ' + card.name
+      expect(host.querySelector('summary[aria-label="' + label + '"]')).toBeTruthy()
+    }
+  })
+
   it('renders real response fields and separates required and suggested documents', () => {
     const toggle = vi.fn()
     const print = vi.fn()
@@ -105,6 +175,18 @@ describe('conversation controls', () => {
     await act(async () => root.render(<Harness />))
     return { fetch, current: () => current }
   }
+
+  it('retires obsolete evidence after corrections and removes previous applicant turns', async () => {
+    const { fetch, current } = await setup()
+    await act(async () => current().submit('Documents'))
+    fetch.mockResolvedValueOnce(Response.json({ ...example, screening_changed: true, checklist: null }))
+    await act(async () => current().submit('Actually 60'))
+    expect(current().turns[0].superseded).toBe(true)
+    expect(current().sessionVersion).toBe(1)
+    fetch.mockResolvedValueOnce(Response.json({ ...example, applicant_changed: true }))
+    await act(async () => current().submit('My mother'))
+    expect(current().turns.map((turn) => turn.input)).toEqual(['My mother'])
+  })
 
   it('pins the chosen language and discards a response that resolves after reset', async () => {
     const { fetch, current } = await setup()

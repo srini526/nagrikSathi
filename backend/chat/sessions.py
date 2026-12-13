@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from .graph import new_context
-from .models import ChatResponse, Context, Language
+from .models import ChatResponse, Context, Intent, Language
 from .providers import Settings
 
 
@@ -46,7 +46,8 @@ class Session:
             self.voice_reply = None
             return None
         current = self.voice_reply
-        if current is None or (current.text, current.language) != (response.speech_text, response.language):
+        if (current is None or response.applicant_changed or response.intent == Intent.RESET
+                or (current.text, current.language) != (response.speech_text, response.language)):
             current = VoiceReply(secrets.token_urlsafe(24), response.speech_text, response.language)
             self.voice_reply = current
         return current.id

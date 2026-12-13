@@ -1,8 +1,13 @@
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from langgraph.errors import GraphRecursionError
 
-from .models import ChatRequest, ChatResponse, ConversationCreated, ConversationID
+from .actions import is_report_request
+from .report import CitizenReport, build_report
+from .models import ChatRequest, ChatResponse, ConversationCreated, ConversationID, Intent, Language, ReplayResponse
+from .providers import continuous_voice
 from .sessions import VOICE_RESPONSE_HEADER, SessionExpired, SessionNotFound, SessionsBusy
+
+from .timing import collect_timings, server_timing
 
 router = APIRouter(prefix='/api')
 SESSION_ERRORS = {404: {'description': 'Unknown, deleted or evicted conversation'}, 410: {'description': 'Expired conversation'}}
@@ -19,15 +24,37 @@ async def create_conversation(request: Request, response: Response) -> Conversat
         raise HTTPException(503, 'All conversation slots are in use. Try again shortly.') from None
 
 
-@router.post('/chat', responses={**SESSION_ERRORS, 503: {'description': 'Conversation processing unavailable'}})
+async def continuous_request(continuous: bool = False):
+    token = continuous_voice.set(continuous)
+    try:
+        yield
+    finally:
+        continuous_voice.reset(token)
+
+
+@router.post('/chat', dependencies=[Depends(continuous_request)],
+             responses={**SESSION_ERRORS, 503: {'description': 'Conversation processing unavailable'}})
 async def chat(body: ChatRequest, request: Request, response: Response) -> ChatResponse:
     response.headers['Cache-Control'] = 'no-store'
     try:
-        async with request.app.state.chat_sessions.use(body.conversation_id) as session:
-            context, reply = await request.app.state.chat_graph.turn(body, session.context)
+        settings = request.app.state.settings
+        report_request = settings.finale_actions and settings.finale_report and is_report_request(body.message)
+        async with request.app.state.chat_sessions.use(body.conversation_id, touch=not report_request) as session:
+            with collect_timings() as timings:
+                context, reply = await request.app.state.chat_graph.turn(body, session.context)
+            if timings:
+                response.headers['Server-Timing'] = server_timing(timings)
             request.app.state.chat_sessions.require(body.conversation_id)
-            session.context = context
             previous = session.voice_reply
+            if request.app.state.settings.finale_actions and reply.intent == Intent.REPEAT and previous:
+                response.headers[VOICE_RESPONSE_HEADER] = previous.id
+                return reply.model_copy(update={
+                    'display_text': previous.text, 'speech_text': previous.text, 'language': previous.language,
+                    'ui_actions': (ReplayResponse(type='replay_response'),),
+                })
+            if reply.intent == Intent.REPORT or any(action.type == 'navigate_home' for action in reply.ui_actions):
+                return reply
+            session.context = context
             if response_id := session.set_voice_reply(reply):
                 response.headers[VOICE_RESPONSE_HEADER] = response_id
             if previous and previous != session.voice_reply:
@@ -39,6 +66,24 @@ async def chat(body: ChatRequest, request: Request, response: Response) -> ChatR
         raise HTTPException(404, 'Conversation not found. Start a new conversation.', headers=NO_STORE) from None
     except (GraphRecursionError, ValueError):
         raise HTTPException(503, 'Conversation processing is temporarily unavailable.') from None
+
+
+@router.get('/conversations/{conversation_id}/report', responses=SESSION_ERRORS)
+async def citizen_report(conversation_id: ConversationID, language: Language, request: Request,
+                         response: Response) -> CitizenReport:
+    if not request.app.state.settings.finale_report:
+        raise HTTPException(403, 'Report preview is disabled.', headers=NO_STORE)
+    try:
+        async with request.app.state.chat_sessions.use(conversation_id, touch=False) as session:
+            report = build_report(request.app.state.knowledge_base, session.context, language)
+            if report is None:
+                raise HTTPException(409, 'Select a scheme for the current applicant.', headers=NO_STORE)
+            response.headers.update(NO_STORE)
+            return report
+    except SessionExpired:
+        raise HTTPException(410, 'Conversation expired.', headers=NO_STORE) from None
+    except SessionNotFound:
+        raise HTTPException(404, 'Conversation not found.', headers=NO_STORE) from None
 
 
 @router.get('/conversations/{conversation_id}', status_code=204, responses=SESSION_ERRORS)

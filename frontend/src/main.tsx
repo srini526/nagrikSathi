@@ -13,6 +13,8 @@ import type { Language } from './contracts'
 import { useConversation } from './use-conversation'
 import { useBackendHealth } from './use-backend-health'
 import { TextComposer, TranscriptReview, VoicePanel } from './voice-panel'
+import { ReportPreview } from './citizen-report'
+import { VoiceOverview } from './voice-overview'
 import './style.css'
 
 const suggestions = [
@@ -127,7 +129,7 @@ function Header({ chat, t, large, onTextSize, onHome, onReset }: {
 
 function AudioControls({ chat, t }: { chat: ReturnType<typeof useConversation>; t: Translate }) {
   const { phase, turns } = chat
-  if (!turns.at(-1)?.reply.voiceId || !chat.voice?.synthesis_available) return null
+  if (chat.loopStatus === 'active' || !turns.at(-1)?.reply.voiceId || !chat.voice?.synthesis_available) return null
   const active = phase === 'speaking' || phase === 'synthesizing'
   return <div className="audio-controls">
     {active
@@ -142,7 +144,11 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const configuredApiUrl = import.meta.env.VITE_API_URL?.trim()
   apiUrl ??= configuredApiUrl === '/' ? window.location.origin : configuredApiUrl?.replace(/\/+$/, '')
   const { health, retry } = useBackendHealth(apiUrl)
-  const chat = useConversation(apiUrl, health === 'ready')
+  const chat = useConversation(apiUrl, health === 'ready', home)
+  const refined = import.meta.env.VITE_FINALE_VOICE_UI === 'true'
+  const reportEnabled = import.meta.env.VITE_FINALE_REPORT === 'true'
+  const [reportFor, setReportFor] = useState<string>()
+  const handledReport = useRef(0)
   const { language, turns, phase, sessionVersion } = chat
   const t = translator(language)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -164,6 +170,10 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const active = view === 'text'
   const latest = turns.at(-1)
   const newestId = latest?.id
+  const latestAction = latest?.action
+  const reportKey = sessionVersion + ':' + (newestId ?? 0)
+  const applicantProgress = refined ? latest?.reply.message.applicant_progress : undefined
+  const voiceEvidence = latestAction?.type.startsWith('open_')
   const idleForInput = chat.backendReady && ['idle', 'speaking', 'synthesizing'].includes(phase)
   if (checklistState.session !== sessionVersion) {
     setChecklistState({ session: sessionVersion, progress: {} })
@@ -204,6 +214,19 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   useEffect(() => {
     if (newestId && follow.current) latestTurn.current?.scrollIntoView?.({ block: 'nearest' })
   }, [newestId])
+
+  useEffect(() => {
+    if (chat.reportRequest === handledReport.current) return
+    handledReport.current = chat.reportRequest
+    if (reportEnabled) setReportFor(reportKey)
+  }, [chat.reportRequest, reportEnabled, reportKey])
+
+  useEffect(() => {
+    if (!latestAction?.type.startsWith('open_')) return
+    const evidence = latestTurn.current?.querySelector<HTMLElement>('[data-action-target]')
+    evidence?.focus({ preventScroll: true })
+    evidence?.scrollIntoView?.({ block: 'nearest' })
+  }, [latestAction])
 
   useEffect(() => {
     if (view !== 'text' || !focusEvidence.current) return
@@ -265,6 +288,11 @@ export function App({ apiUrl }: { apiUrl?: string }) {
     void chat.record()
   }
 
+  function startLoop() {
+    setView('voice')
+    void chat.startLoop()
+  }
+
   function submit(message?: string) {
     if (view === 'welcome' && idleForInput && (message ?? chat.draft).trim()) setView('text')
     void chat.submit(message)
@@ -273,6 +301,19 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   function print(id: number) {
     flushSync(() => setPrintId(id))
     window.print()
+  }
+
+  function previewReport() {
+    chat.pauseForNavigation()
+    setReportFor(reportKey)
+  }
+
+  if (reportEnabled && reportFor === reportKey) {
+    return <ReportPreview {...{ language, t }} progress={checklistState.progress} fetchReport={chat.fetchReport}
+      checkExpiry={chat.checkExpiry} onClose={() => {
+        setReportFor(undefined)
+        requestAnimationFrame(() => document.getElementById('preview-report')?.focus())
+      }} />
   }
 
   return (
@@ -290,7 +331,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
           <button className="primary-button" type="button" onClick={reset}>{t('newChat')}</button>
         </div>
       </dialog>
-      <main id="main" ref={main} className={`app-main ${active ? 'has-conversation' : ''} ${view === 'voice' ? 'voice-mode' : ''}`} tabIndex={-1}>
+      <main id="main" ref={main} className={`app-main ${refined ? 'voice-ui' : ''} ${active ? 'has-conversation' : ''} ${view === 'voice' ? 'voice-mode' : ''}`} tabIndex={-1}>
         <div className="sr-only" role="status" aria-atomic="true" lang={turns.at(-1)?.reply.message.language}>
           {view !== 'welcome' && latest?.reply.message.display_text}
         </div>
@@ -312,28 +353,46 @@ export function App({ apiUrl }: { apiUrl?: string }) {
               onClick={() => open(resumeView.current)}><ArrowRight aria-hidden="true" />{t('resume')}</button>}
           </div>}
           {view === 'voice' && <div className="voice-mode-header">
-            <h1>{t('voiceMode')}</h1>
+            <div>
+              <h1>{t('voiceMode')}</h1>
+              {refined && <div className="voice-context">
+                <span className="voice-language"><Globe2 aria-hidden="true" /><span lang={language}>{languageNames[language]}</span></span>
+                {applicantProgress?.scheme && <span className="selected-scheme">
+                  <span>{t('selectedScheme')}</span><strong lang={latest?.reply.message.language}>{applicantProgress.scheme.name}</strong>
+                </span>}
+              </div>}
+            </div>
             <button className="quiet-button" type="button" onClick={home}>{t('backHome')}</button>
           </div>}
-          <VoicePanel chat={chat} t={t} onType={focusComposer} onRecord={record} focused={view === 'voice'} />
+          <VoicePanel chat={chat} t={t} onType={focusComposer} onRecord={record} onStartLoop={startLoop} focused={view === 'voice'} refined={refined} />
           <div className="conversation-column">
             {view === 'voice' && <>
               {chat.transcript && <TranscriptReview chat={chat} t={t} />}
-              {latest && <section className="focused-reply" aria-label={t('reply')}>
+              {latest && <section className="focused-reply" aria-label={t('reply')} ref={latestTurn}>
                 <div className="reply-label"><BrandMark /><span>{t('reply')}</span></div>
                 <p lang={latest.reply.message.language}>{latest.reply.message.display_text}</p>
                 {latest.reply.message.status === 'degraded' &&
                   <div className="degraded"><Info aria-hidden="true" />{t('degraded')}</div>}
                 <AudioControls chat={chat} t={t} />
+                {voiceEvidence && <SchemeInformation reply={latest.reply.message} action={latestAction} refined={refined}
+                  {...{ t, language, apiUrl }} progress={checklistState.progress} onToggle={toggleDocument}
+                  onPrint={() => print(latest.id)} printActive={printId === latest.id}
+                  onChoose={idleForInput && chat.loopStatus !== 'active' ? submit : undefined} />}
               </section>}
+              {applicantProgress && <VoiceOverview progress={applicantProgress} {...{ language, t }}
+                disabled={!idleForInput || chat.loopStatus === 'active'} onAction={submit} />}
               <div className="voice-mode-actions">
                 {latest?.reply.message.scheme_cards.length ? <button className="outline-button" type="button"
                   onClick={() => { focusEvidence.current = true; open('text') }}>
                   <BookOpen aria-hidden="true" />{t('showEvidence')}
                 </button> : null}
-                <button className="quiet-button" type="button" onClick={() => open('text')}>{t('openText')}</button>
+                {!refined && <button className="quiet-button" type="button" onClick={() => open('text')}>{t('openText')}</button>}
               </div>
             </>}
+            {reportEnabled && latest && view !== 'welcome' && <button id="preview-report" className="outline-button report-preview-button"
+              type="button" onClick={previewReport} disabled={!idleForInput || chat.resetPrompt}>
+              <ClipboardCheck aria-hidden="true" />{t('previewReport')}
+            </button>}
             {view !== 'voice' && <>
             {active && (
               <section className="conversation" aria-labelledby="conversation-title">
@@ -353,9 +412,10 @@ export function App({ apiUrl }: { apiUrl?: string }) {
                         {message.status === 'degraded' && <div className="degraded"><Info aria-hidden="true" />{t('degraded')}</div>}
                         {latest && <AudioControls chat={chat} t={t} />}
                       </div>
-                      <SchemeInformation reply={message} t={t} language={language} apiUrl={apiUrl} compact={!latest}
+                      {!turn.superseded && <SchemeInformation reply={message} t={t} language={language} apiUrl={apiUrl} compact={!latest}
+                        refined={refined} action={latest ? turn.action : undefined} onChoose={latest && idleForInput ? submit : undefined}
                         progress={checklistState.progress} onToggle={toggleDocument}
-                        onPrint={() => print(turn.id)} printActive={printId === turn.id} />
+                        onPrint={() => print(turn.id)} printActive={printId === turn.id} />}
                     </article>
                   )
                 })}
@@ -366,7 +426,9 @@ export function App({ apiUrl }: { apiUrl?: string }) {
             {active && <button className="outline-button open-voice" type="button" onClick={() => open('voice')}>
               <Mic aria-hidden="true" />{t('voiceMode')}
             </button>}
-            <section className="suggestions" aria-labelledby="suggestions-heading">
+            {active && applicantProgress && <VoiceOverview progress={applicantProgress} {...{ language, t }}
+              disabled={!idleForInput} onAction={submit} />}
+            {(!active || !applicantProgress) && <section className="suggestions" aria-labelledby="suggestions-heading">
               <h2 id="suggestions-heading">{t('suggestions')}</h2>
               <div className="suggestion-grid">
                 {suggestions.map(({ label, message, Icon }) => (
@@ -377,7 +439,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
                   </button>
                 ))}
               </div>
-            </section>
+            </section>}
             </>}
           </div>
         </div>

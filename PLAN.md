@@ -271,3 +271,121 @@ Measured on 28 November 2026 through the local FastAPI test client against live 
 - Vercel reported GitHub deployment success for the application commit. The JavaScript served by the production domain matched a local build for the same production API byte for byte. Render's latest-commit deployment reached `live` on the same SHA after a manual trigger in the existing service. [Vercel deployment](https://vercel.com/srinivas-kanagare-js-projects/nagriksaathi/XF8XpoVy1qFEjUhJBTB6hxjRnCRQ) · [Render deployment](https://dashboard.render.com/web/srv-dc57fac9v7es739fur6g/deploys/dep-dc60rpd6e07s73ce8npg)
 - A bounded production Chrome smoke test checked HTTPS frontend and API health, the Marathi welcome, one synthetic Marathi eligibility-criteria question, the grounded Shravan Bal answer and citations, exact-origin CORS, session status with `no-store`, and reset. The status and reset endpoints returned 204, and the deleted session returned 404. Sarvam reported transcription and synthesis available. This smoke test used text only.
 - The investment-style idea deck, public or unlisted demo video of no more than three minutes, and authorized hackathon portal submission remain open. Physical microphone, human listening, physical smartphone and manual screen-reader checks also remain open.
+
+## F0 finale baseline · 11 December 2026
+
+**PASS with a Windows timing caveat.** Created the isolated `finale-v2` worktree from the verified M7.2 application `48830012dcb85bf4287151feb1afa495f591cae3`. Submitted main remained at `727c7c341ea27840d2835344ca993483b3446d9d` with its existing local files untouched. Production was unchanged.
+
+- Linux pytest passed 146/146 with the existing LangChain warning. One Windows run passed 146/146 and three passed 145/146 due to equal timestamps at `tests/test_chat_api.py:292`. A separate real two-second session renewal and expiry check passed. The uv lock, clean frontend install, 29/29 Vitest tests, TypeScript and both Vite builds passed.
+- Credential-free Compose passed startup, local discovery, preliminary eligibility, cited checklist, guide downloads, disabled voice and reset. The isolated stack was removed. Three live synthetic warm API turns took 3.389–6.607 seconds, median 3.807 seconds, excluding recording, review and playback.
+- No F0 blocker. Physical microphone, human listening, phone and manual screen-reader checks remain open. See [FINALE_PLAN.md](FINALE_PLAN.md) for measurements, risks, dependencies, flags, acceptance gates and rollback. F1–F9 await approval.
+
+## F1 · Guided pension discovery · PASS · 11 December 2026
+
+Set `FINALE_RECOMMENDATIONS=true` in the backend environment or before starting Compose to try F1. The switch defaults to false for M7.2 compatibility. No catalog, provider or dependency changes.
+
+- The existing graph calls `assess` for every catalog scheme on generic screening, independently of semantic rank and top-k. Explicit comparisons stay scoped. Order uses status, fewer unresolved fields, more matched evidence and then ID. Follow-ups favor shared unknown fields, with one question per turn. The graph no longer commits to IGNOAPS on a BPL answer in guided mode.
+- The four Marathi, Hindi, English and mixed journeys used age 68, Maharashtra, BPL, no other monthly assistance and 20 years of residence. Shravan Bal and IGNOAPS were preliminary alternatives. Sanjay Gandhi did not meet the age rule. Names, spoken positions and localized card buttons select a scheme. Corrections supersede old evidence and checklist progress. Applicant changes clear prior visible turns. The existing chat API adds a default-false `screening_changed` signal.
+- A focused test initially exposed a yes/no reply to a state question losing the guided flow. It now leaves state unknown. Final results were 16/16 focused Windows tests, 162/162 Linux tests with the existing LangChain warning, 31/31 Vitest tests, TypeScript and same-origin Vite build passed. Provider errors were simulated. No live calls, push or deployment.
+- Remaining limits include heuristic fact extraction and spoken positions for the three current cards. Revert to the original discovery path by disabling the switch and restarting the API.
+
+## F2 · Explainable eligibility · PASS · 11 December 2026
+
+F1 commit `4c46ef694e9de50f5857e8df5d14ab5a97e2279a` passed before F2 began. Both switches default to false. To run the accepted features in PowerShell from the finale worktree, use the following commands.
+
+```powershell
+$env:FINALE_RECOMMENDATIONS = 'true'
+$env:FINALE_EXPLANATIONS = 'true'
+docker compose up --build
+```
+
+- `backend/schemes/eligibility.py` attaches an optional criterion trace to the same evaluation that produces the result. `explanations.py` formats localized statements. Each item has a scheme and catalog path ID, applicant field, alternative route where relevant, original requirement, source IDs, localized explanation and one of five criterion statuses. IDs remain stable across answers and languages for a given catalog structure. Recheck IDs and localized review wording when changing rule trees.
+- The chat and direct eligibility endpoints share this additive `Assessment.criteria` field. The chat graph recognizes requests to explain a result. Templates use only confirmed outcomes and catalog conditions. The frontend groups facts, separates unused routes, links each rule to its evidence and retains the previous rendering for responses without details. Original evidence stays in English. The app handles the original API, applicant changes, corrections, checklist and application guidance.
+- An IGNOAPS screening at 68 with Maharashtra residence, BPL listing and no other assistance returned a preliminary match. The Marathi why question explained the matched conditions. Correcting age to 62 led to manual verification of the national and Maharashtra age difference. A disability case at 39 percent originally described unrelated alternative categories. The trace now identifies the applicable 40 percent requirement. Regression tests cover this and the alternative income route.
+- Focused checks passed 20 backend and 17 interface tests. The final full runs passed 182/182 on Linux and 182/182 on Windows. An earlier Windows run had 179/180 pass with the known equal-timestamp failure at `tests/test_chat_api.py:292`. It was neither skipped nor modified. The existing LangChain deprecation warning remains. Across 3,780 synthetic scheme and applicant combinations, the unchanged M7.2 evaluator and the explained result agreed on all original non-source fields, and all original sources were retained. Checked missing fields, criterion outcomes and references.
+- All 37 Vitest tests, TypeScript and Vite builds for same-origin and Render-target URLs passed. Credential-free Compose and headless Chrome verified Marathi at 320 px, Hindi at 390 px and English at 1280 px. Discovery, selecting a card, expanding evidence by keyboard, horizontal fit and the Marathi correction passed. Axe found zero tagged WCAG 2.1 A/AA violations in the three sampled result views. No live provider calls or costs. No new dependencies, push or deployment.
+- Rollback passed with both switches disabled and the API recreated. Verified original discovery and IGNOAPS progression, 1,800-second TTL, guides, disabled speech, checklist, reset and stale ID rejection. Removed the isolated stack. No new blocking failure. Real-device, human listening and manual screen-reader checks remain open. Stop here. F3 voice-controlled application actions is the next proposed milestone and requires separate approval.
+
+## F3 · Voice-controlled application actions · PASS · 13 December 2026
+
+Set `FINALE_ACTIONS=true` on the API. For the finale journey, enable `FINALE_RECOMMENDATIONS` and `FINALE_EXPLANATIONS` as well. All three default off. Turn off `FINALE_ACTIONS` and restart the API to roll back F3.
+
+- The existing conversation graph authorizes nine typed actions against the latest session and applicable evidence. Reviewed commands can open recommendations, eligibility, checklists, official application guidance and the confirmed applicant summary. The summary displays confirmed field names without values. Name and position selection uses the displayed recommendations. Ambiguous commands and missing evidence receive guidance. Welcome navigation preserves resume. Reset requires a separate confirmation. Replay reuses the latest authorized reply and does not add a turn or rerun its UI action.
+- The Linux and Windows suites each passed 200/200, including 18 F3 tests. Vitest passed 46/46, including action validation, stale navigation, replay and reset integration. TypeScript and both Vite production builds passed. The existing LangChain deprecation warning remains. The known Windows timestamp test passed in this run.
+- The Marathi, Hindi, English and mixed-language reviewed-transcript fixtures passed offline. Provider failure was exercised with a fixture. Live provider calls and spend were zero. Physical microphone, human listening, a real smartphone and manual screen-reader checks remain open. No deployment or push.
+
+## F4 · Continuous voice conversation · PASS · 13 December 2026
+
+F3 passed and was committed separately at `3675ead6614851953b410ac187ee9ea8d39b1d01`. Set `VITE_FINALE_VOICE_LOOP=true` at frontend build time to enable F4. For the complete local finale journey, enable `FINALE_RECOMMENDATIONS`, `FINALE_EXPLANATIONS` and `FINALE_ACTIONS` on the API. All switches default off.
+
+- Continuous voice starts from a user gesture after microphone consent. It reuses MediaRecorder, FFmpeg, Sarvam and the existing conversation graph. The client uses calibrated browser audio levels and half-duplex turn-taking. Defaults are 500 ms calibration, about 300 ms minimum speech with a shorter path for clearly voiced answers, 1,200 ms end silence, 15 seconds without speech and a five-minute run. The microphone is released before an assistant speaks and can restart after playback completes or the citizen presses Interrupt while the loop is active. End, navigation, hidden tabs, BFCache, reset, expiry, permission loss and errors stop the loop.
+- Consequential facts use the existing editable transcript confirmation. Only a separately enabled, server-allowlisted, low-risk question for a confirmed scheme qualifies for the cancellable five-second review. Continuous requests make one upstream transport attempt. Failures offer explicit retry, tap-to-talk or text. A bounded set of User Timing entries carries timings only.
+- Linux pytest passed 202/202 in the network-disabled runtime. Vitest passed 70/70, including 24 continuous voice cases. TypeScript and the same-origin and Render-target Vite production builds passed. The credential-free Compose run verified all three bundled guides, three schemes, a preliminary IGNOAPS match, five required documents, government sources, a 1,800-second TTL and reset followed by a stale-session 404. Tested both flag states. The controlled browser completed two Marathi turns, including the five-second allowlisted review, with the mic released for playback. The synthetic frontend suite also exercised three consecutive turns, interruption, private rejection, restored tabs, permission changes and stop during every phase.
+- **Windows timestamp check.** The separate Windows backend run passed 202/202. The known equal-timestamp test at `backend/tests/test_chat_api.py:292` passed in this run and was untouched. The existing LangChain deprecation warning remains.
+- **Live Marathi browser smoke.** One bounded two-turn run with existing synthetic audio used two Sarvam STT calls, two local chat turns and two Sarvam TTS calls. Both turns used manual transcript confirmation. The first opened IGNOAPS eligibility and the second opened its checklist. The browser finished each reply, reacquired the microphone in the active loop, then released it when End was pressed. Workers AI was disabled for this sample. Two capture windows totaled about 8.94 seconds, and the two reply texts totaled 384 Unicode characters. Estimated Sarvam usage was ₹1.23 at public pay-as-you-go rates. Account billing was unavailable. [Sarvam API pricing](https://docs.sarvam.ai/api/getting-started/pricing)
+- Real microphone, real smartphone, human listening quality and manual screen-reader verification remain open. The voice detector thresholds were verified with synthetic inputs. The local test stacks were removed. No push, deployment or production change.
+
+| Live Marathi browser stage | Eligibility | Checklist |
+| --- | ---: | ---: |
+| End-of-speech detection | 1.203 s | 1.202 s |
+| STT | 1.054 s | 0.440 s |
+| Chat | 0.022 s | 0.020 s |
+| TTS | 4.222 s | 4.860 s |
+| Playback start | 0.023 s | 0.023 s |
+| Last detected speech to playback | **6.740 s** | **6.968 s** |
+
+The total includes silence detection and transcript review. F0 measured the API path from STT submission to WAV receipt. Its 3.807-second median came from a different three-turn sample.
+
+Roll back F4 by setting `VITE_FINALE_VOICE_LOOP=false` and rebuilding the frontend. Roll back F3 independently by disabling `FINALE_ACTIONS` and restarting the API. F5 latency measurement is next for explicit approval.
+
+## F5 · Voice latency · PASS · 13 December 2026
+
+`FINALE_SHORT_SPEECH` defaults off. It selects concise localized prompts for ordinary incomplete eligibility and document turns and skips an optional wording-model call for reliably resolved scheme information. Verified display text, checklist content, application conditions and citation links remain available. Repeated audio is reused while the session, reply, language and voice configuration match. Applicant switching, reset and expiry invalidate the old reply. A cache hit or provider failure does not extend the conversation inactivity deadline.
+
+- The browser measures speech ending, transcription, confirmation, chat, synthesis, transfer and playback. It records interaction time and system time separately. Manual confirmation is excluded from system time. The automatic review interval remains part of system time. Numeric server timings capture retrieval, model requests and synthesis. Chat and synthesis sub-stages are contained in their parent stages. Replay distinguishes local and server cache use. The instrumentation records timings only.
+- The 800 and 1,000 ms silence settings interrupted a synthetic slower speaker with a 1.05-second mid-utterance pause. The 1,200 ms setting retained both phrases against the same steady background. Production silence, minimum speech, recorder limits and lifecycle defaults stay at the verified F4 values.
+- The final offline gate passed 208 Linux backend and 74 frontend tests. TypeScript and both production builds passed. Fixtures verify render-before-synthesis, review accounting, replay reuse, source and eligibility parity, provider failure and flag-off behavior.
+
+### Approved paired API sample
+
+The same clips, provider configuration and fresh session sequence were used in each variant. Marathi turns used live recognition. The code-mixed clip used a fixed reviewed follow-up to exercise Workers AI classification in both variants. Each variant ran once on the same process. Timed from STT submission to full WAV receipt. The values exclude silence, transcript review and browser playback.
+
+| Workload | Baseline TTS | Short TTS | Baseline total | Short total |
+| --- | ---: | ---: | ---: | ---: |
+| Marathi eligibility | 2.551 s | 1.385 s | 3.147 s | 1.702 s |
+| Marathi checklist | 3.997 s | 1.506 s | 4.284 s | 1.910 s |
+| Code-mixed follow-up | 4.607 s | 1.722 s | 8.326 s | 4.944 s |
+| Median of three | 3.997 s | 1.506 s | **4.284 s** | **1.910 s** |
+
+The API median fell 55.4% in this order-dependent small sample. The two Marathi chat turns used deterministic processing. The mixed follow-up measured 3.423 s and 2.641 s within Workers AI. The earlier F4 browser sample measured last speech to playback with Workers AI disabled. The two benchmarks cover different intervals and workloads.
+
+The approved run made six Sarvam STT, six Sarvam TTS and two Workers AI classification requests. Sarvam usage was about ₹2.75 at pay-as-you-go rates for 853 spoken characters and 23.11 seconds of fixture audio. The Workers AI estimate stayed below US$0.01 under the request caps. Actual debits were unavailable. [Sarvam pricing](https://docs.sarvam.ai/api/getting-started/pricing) · [Workers AI model pricing](https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/)
+
+Roll back concise speech and deterministic known-scheme wording by setting `FINALE_SHORT_SPEECH=false` and restarting the API. Physical microphone, smartphone and human checks remain open. F6 is the next approved milestone.
+
+## F6 · Focused voice interface · PASS · 13 December 2026
+
+F5 was accepted separately at `420738eef953ec42bd9400c42791058402f1ed7a`. Set `VITE_FINALE_VOICE_UI=true` at frontend build time for the refined interface. It defaults off and rolls back independently. Enable F3 actions for the applicant overview and F4 for continuous voice.
+
+- The focused view shows a large microphone control, distinct listening and speaking states, the selected language and scheme, the latest reply and controls for interruption, replay, ending and switching to text. The level meter and orb react to captured microphone levels. The inactive and speaking states have no microphone animation. Transcript review and consent use the existing workflow.
+- The applicant overview contains field labels for confirmed and missing information. The snapshot follows the active applicant and scheme. Corrections and applicant changes refresh it. The five shortcuts use the validated F3 action flow. Scheme cards show a preliminary status, next step, expandable explanations and original official evidence.
+- The complete Linux and Windows backend suites each passed 210/210. The existing Windows timestamp test passed and remained untouched. The focused frontend run passed 54/54, and the full frontend suite passed 78/78. TypeScript and both Vite production builds passed.
+- Credential-free Compose passed with default flags. The Chrome smoke verified the three audio guides, three scheme cards and official evidence. With the finale flags enabled, Chrome passed all 12 combinations of Marathi, Hindi and English at 360, 390, 768 and 1366 px. The sampled views fit horizontally and had zero WCAG 2.0 or 2.1 A/AA axe violations. Checked keyboard focus, 48 px quick-action targets, reduced motion, all five quick actions, applicant switching and reset.
+- Two controlled Marathi browser runs used synthetic microphone inputs. The desktop run verified interruption and the mobile run verified listening after playback. Both confirmed transcripts, opened eligibility and checklists, stopped at End and replayed. F6 made zero paid provider calls. The local test containers and networks were removed.
+- [Desktop speaking screenshot](verification/f6/voice-desktop.png) and [mobile listening screenshot](verification/f6/voice-mobile.png) show the controlled browser runs. Physical microphones, real smartphones, human listening quality and manual screen-reader verification remain open.
+
+Set `VITE_FINALE_VOICE_UI=false` and rebuild the frontend to roll back F6. F5 speech rollback is independent. Both milestones are local to `finale-v2`. The submitted main branch and production release were preserved. Stop after F6 pending separate approval for F7.
+
+## F7 · Citizen assistance report · PASS · 13 December 2026
+
+- Enable the API's FINALE_REPORT and the frontend build's VITE_FINALE_REPORT. FINALE_ACTIONS enables reviewed report commands. All switches default off. Existing checklist-only printing remains available.
+- The preview reads the active session without renewing it. It runs the verified eligibility and checklist services over current confirmed inputs and displays the selected scheme, preliminary decision, evidence, documents, steps, dated official sources and government-approval disclaimer. It blocks ambiguous applicant or scheme selection and keeps unknown facts unknown. Income values, identifiers, free-form profile text and transcripts are excluded from the document.
+- The reviewed Marathi, Hindi, English and mixed-language commands open the preview. Continuous voice stops before the preview. Printing requires a second confirmation and a fresh state check. The browser offers A4 printing and Save as PDF. The application has no separate PDF download route.
+- The focused report and action suites passed 30/30 on Windows and Linux, including 12 new cases. Vitest passed 78/78 and TypeScript passed. Headless Chrome passed six localized viewport checks at 320 and 1366 CSS pixels with zero WCAG 2.0 or 2.1 A/AA axe violations in those states. Inspected nine A4 output pages across three fictional examples. A controlled Marathi STT fixture opened the report from continuous voice, released the mic and printed only after confirmation. No paid calls were used. Native dialog interaction on a physical device, listening and manual screen-reader checks remain open.
+
+## F9 · Isolated finale release verification · PASS · 13 December 2026
+
+- The F7 application commit is f2ddf11b920b3bec9cbb3d0a4b440c5b4109c964. Full pytest passed 222/222 on Windows and 222/222 on network-disabled Linux. Vitest passed 78/78. Lock verification, clean npm install, TypeScript and both production builds passed. The existing LangChain FAISS deprecation warning remains.
+- Credential-free Compose passed with all flags off and with all accepted flags on, using separate local project names and loopback ports. The default browser smoke decoded three bundled guides and verified preliminary eligibility, official links and checklist printing. The enabled Marathi browser flow used controlled STT/WAV fixtures, real state and direct eligibility parity, including confirmation, interruption, report and reset. All 12 microphone tracks were released, with zero overlaps. A separate live local three-second session expired and the report endpoint returned 404.
+- [Finale release verification](verification/finale/RELEASE_VERIFICATION.md) records commands, results, evidence, pitch metrics and the release commit lookup. [Demo runbook](verification/finale/DEMO_RUNBOOK.md), [owner manual QA](verification/finale/MANUAL_QA.md), [feature flags](verification/finale/FEATURE_FLAGS.md) and [rollback](verification/finale/ROLLBACK.md) are ready. Native dialog interaction, physical microphone, human listening, smartphone and manual screen-reader checks remain open.
+- F8 is deferred. The local main ref stayed at 727c7c341ea27840d2835344ca993483b3446d9d. No merge, push, deployment, production change or paid provider call. Freeze after the F9 verification commit.

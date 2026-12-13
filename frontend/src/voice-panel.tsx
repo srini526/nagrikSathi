@@ -1,14 +1,17 @@
 import { useEffect, useRef } from 'react'
-import { Check, CircleAlert, Headphones, Keyboard, LoaderCircle, Mic, RotateCcw, Send, Square } from 'lucide-react'
+import { Check, CircleAlert, Headphones, Keyboard, LoaderCircle, Mic, RotateCcw, Send, Square, Volume2 } from 'lucide-react'
 import { languageNames, locales, type Translate } from './language'
 import type { useConversation } from './use-conversation'
 
 type Chat = ReturnType<typeof useConversation>
 
-export function VoicePanel({ chat, t, onType, onRecord = chat.record, focused = false }: {
-  chat: Chat; t: Translate; onType: () => void; onRecord?: () => void; focused?: boolean
+export function VoicePanel({ chat, t, onType, onRecord = chat.record, onStartLoop = chat.startLoop, focused = false, refined = false }: {
+  chat: Chat; t: Translate; onType: () => void; onRecord?: () => void; onStartLoop?: () => void; focused?: boolean; refined?: boolean
 }) {
   const { phase, voice, error } = chat
+  const continuous = chat.loopStatus === 'active'
+  const loopAvailable = chat.loopSupported && chat.backendReady &&
+    voice?.transcription_available && voice.synthesis_available
   const recording = phase === 'recording'
   const ready = ['idle', 'speaking', 'synthesizing'].includes(phase)
   const busy = ['permission', 'transcribing', 'thinking', 'synthesizing'].includes(phase)
@@ -18,42 +21,44 @@ export function VoicePanel({ chat, t, onType, onRecord = chat.record, focused = 
       : voice === undefined ? t('speechChecking')
         : !available ? t(voice && !voice.synthesis_available ? 'speechUnavailable' : 'speechDown')
         : chat.consent ? t('idle') : t('consentFirst')
-    : t(phase)
+    : t(refined && phase === 'thinking' ? 'understanding' : refined && phase === 'speaking' ? 'speakingNow' : phase)
   const action = t(recording ? 'finish' : chat.transcriptionFailures >= 2 ? 'recordAgain' : 'start')
   const number = new Intl.NumberFormat(locales[chat.language])
 
   return (
-    <section className="voice-panel" aria-label={t('voiceTitle')} data-phase={phase}>
+    <section className="voice-panel" aria-label={t('voiceTitle')} data-phase={phase} data-loop-state={chat.loopEnabled ? chat.loopStatus : undefined}>
       <div className="voice-heading">
-        <h2>{t('voiceTitle')}</h2>
+        <h2>{t(refined && focused ? 'microphone' : 'voiceTitle')}</h2>
         <button className="quiet-button guide-button" type="button" onClick={chat.toggleGuide}
-          disabled={phase !== 'idle' && !chat.guidePlaying}>
+          disabled={continuous || phase !== 'idle' && !chat.guidePlaying}>
           {chat.guidePlaying ? <Square aria-hidden="true" /> : <Headphones aria-hidden="true" />}
           {t(chat.guidePlaying ? 'stopGuide' : 'listenGuide')}
         </button>
       </div>
       {(!focused || !chat.consent) && <p className="voice-intro">{t('voiceIntro')}</p>}
       <div className="voice-interaction">
-        <div className="mic-frame">
+        <div className="mic-frame" ref={refined ? chat.audioOrb : undefined}>
+          {refined && <span className="voice-aura" aria-hidden="true" />}
           <button className="mic-button" type="button" aria-label={action}
             aria-describedby={chat.backendReady ? 'voice-activity' : 'service-status'}
-            disabled={!recording && (!ready || !available || !chat.consent)}
+            disabled={!recording && (continuous || !ready || !available || !chat.consent)}
             onClick={onRecord}>
             {recording ? <Square aria-hidden="true" fill="currentColor" />
               : busy ? <LoaderCircle className="spinner" aria-hidden="true" />
-                : <Mic aria-hidden="true" />}
+                : refined && phase === 'speaking' ? <Volume2 aria-hidden="true" /> : <Mic aria-hidden="true" />}
           </button>
         </div>
         <div className="voice-feedback">
-          <p className="mic-action">{recording || ready ? action : t('voiceTitle')}</p>
+          {(!refined || phase === 'idle' && chat.consent && !continuous && !error) &&
+            <p className="mic-action">{recording || ready ? action : t('voiceTitle')}</p>}
           <p className="voice-activity" id="voice-activity" role="status" aria-atomic="true">
             {recording && <span className="recording-dot" aria-hidden="true" />}
-            {activity}
+            {activity ?? (refined && error ? t('turnError') : undefined)}
           </p>
           {recording && <p className="timer" aria-label={t('timer')}>
             {number.format(chat.elapsed)} / {number.format(voice?.max_audio_seconds ?? 0)} s
           </p>}
-          {recording && focused && <div className="audio-level" aria-hidden="true">
+          {recording && (focused || continuous) && <div className="audio-level" aria-hidden="true">
             <span ref={chat.audioBar} style={{ transform: 'scaleX(0)' }} />
           </div>}
           {['permission', 'recording', 'transcribing'].includes(phase) && (
@@ -63,11 +68,31 @@ export function VoicePanel({ chat, t, onType, onRecord = chat.record, focused = 
       </div>
       {available && (
         <label className="consent">
-          <input type="checkbox" checked={chat.consent} disabled={!ready}
+          <input type="checkbox" checked={chat.consent} disabled={!ready || continuous}
             onChange={(event) => chat.setConsent(event.currentTarget.checked)} />
           {t('consent')}
         </label>
       )}
+      {loopAvailable && <section className="continuous-controls" aria-labelledby="continuous-title">
+        <h3 id="continuous-title">{t('continuousVoice')}</h3>
+        <div className="actions">
+          {continuous ? <>
+            {phase === 'speaking' && <button type="button" className="primary-button loop-interrupt" onClick={chat.interruptLoop}>
+              {t('interruptContinuous')}
+            </button>}
+            <button type="button" className="outline-button loop-end" onClick={chat.endLoop}>{t('endContinuous')}</button>
+          </> : <button type="button" className="outline-button loop-start" disabled={!chat.consent || phase !== 'idle'}
+            aria-describedby={chat.consent ? 'voice-activity' : undefined} onClick={onStartLoop}>
+            {t('startContinuous')}
+          </button>}
+          {chat.loopStatus !== 'idle' && <button type="button" className="quiet-button loop-manual" onClick={chat.manualVoice}>
+            {t('manualVoice')}
+          </button>}
+        </div>
+        {['paused', 'stopped'].includes(chat.loopStatus) && <p className="voice-activity" role="status">
+          {t(chat.loopStatus === 'paused' ? 'loopPaused' : 'loopStopped')}
+        </p>}
+      </section>}
       {error && !chat.transcript && <p className="alert" role="alert"><CircleAlert aria-hidden="true" />{t(error)}</p>}
       {phase === 'idle' && chat.transcriptionFailures >= 2 && (
         <p className="voice-activity" role="status">{t('transcriptionFallback')}</p>
@@ -75,8 +100,8 @@ export function VoicePanel({ chat, t, onType, onRecord = chat.record, focused = 
       {chat.canRetryVoice && phase === 'idle' && (
         <button type="button" className="quiet-button" onClick={chat.retryVoiceStatus}>{t('retryVoice')}</button>
       )}
-      {!focused && <button type="button" className="quiet-button type-link" onClick={onType}>
-        <Keyboard aria-hidden="true" />{t('typeInstead')}
+      {(!focused || refined) && <button type="button" className="quiet-button type-link" onClick={onType}>
+        <Keyboard aria-hidden="true" />{t(focused ? 'openText' : 'typeInstead')}
       </button>}
     </section>
   )
@@ -94,7 +119,7 @@ export function TranscriptReview({ chat, t }: { chat: Chat; t: Translate }) {
       onSubmit={(event) => { event.preventDefault(); void chat.submit() }}>
       <h2 id="review-heading" tabIndex={-1} ref={heading}>{t('review')}</h2>
       <p id="review-note">
-        {t('reviewNote')}{' '}
+        {t(chat.loopStatus === 'active' ? 'loopReview' : 'reviewNote')}{' '}
         {transcript.language && <>{t('detected')} <span lang={transcript.language}>{languageNames[transcript.language]}</span>.</>}
       </p>
       <label htmlFor="transcript" className="sr-only">{t('review')}</label>

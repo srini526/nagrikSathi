@@ -87,6 +87,7 @@ PERSONAL = ('am i', 'can i qualify', 'do i qualify', 'can she', 'can he', 'is sh
 CRITERIA = ('criteria', 'requirements', 'conditions', 'rules', 'अटी', 'निकष', 'शर्तें', 'शर्त', 'मानदंड',
             'who qualifies', 'who is eligible', 'कोण पात्र', 'कौन पात्र', 'कौन योग्य')
 NEW_SEARCH = ('find other schemes', 'another scheme', 'new search', 'start a new search', 'other schemes',
+              'which pension', 'which schemes', 'कोणती पेन्शन', 'कौन सी पेंशन', 'kaunsi pension',
               'which pension schemes', 'find pension schemes', 'दुसरी योजना', 'इतर योजना', 'नवी योजना शोधा',
               'कोणत्या पेन्शन योजना', 'दूसरी योजना', 'अन्य योजनाएँ', 'कौन सी पेंशन योजनाएँ')
 DETAIL = ('in detail', 'full details', 'सविस्तर', 'विस्तार से', 'पूरी जानकारी')
@@ -212,6 +213,7 @@ def parse_facts(message: str, context: Context) -> Facts:
         if len(set(ages)) == 1 and len(numbers) <= (2 if has_income or residency else 1) and ages[0].isdecimal() and 0 <= int(ages[0]) <= 130:
             facts.values['age'] = int(ages[0])
         elif numbers:
+            facts.values['age'] = None
             facts.clarification = 'age'
     describing_rule = has_any(text, ('income limit', 'income threshold', 'income requirement', 'आय सीमा', 'उत्पन्न मर्यादा'))
     if (has_income and numbers and not describing_rule and ('?' not in raw or personal_question)) or (
@@ -242,17 +244,29 @@ def parse_facts(message: str, context: Context) -> Facts:
             facts.values['annual_income_inr'] = round(amount * (12 if monthly else 1), 2)
 
     yes = bool(re.search(rf'^(?:{YES})(?:\s|$)', text))
-    no = bool(re.search(rf'(?:^|\s)(?:{NO})(?:\s|$)', text))
+    no = bool(re.search(rf'(?:^|\s)(?:{NO})(?:\s|$)', text)) or has_any(text, ('don t', 'doesn t'))
     bpl = has_any(text, ('bpl', 'बीपीएल', 'बी पी एल', 'below poverty line', 'दारिद्र्य रेषा'))
-    if bpl and has_any(text, UNCERTAIN):
+    conflicting_bpl = bpl and bool(re.search(
+        r'(?:on the bpl list|in the bpl list|bpl yes|बीपीएल यादीत आहे|बीपीएल सूची में हूँ).{0,35}'
+        r'(?:not on|not in|bpl no|नाही|नहीं)|(?:not on|not in) the bpl list.{0,25}(?:am|also) on the bpl list', raw,
+    ))
+    if pending in {'is_bpl', 'has_other_monthly_government_benefit'} and yes and no and not bpl:
+        facts.values[pending] = None
+        facts.clarification = pending
+    if bpl and (has_any(text, UNCERTAIN) or conflicting_bpl):
         facts.values['is_bpl'] = None
         facts.clarification = facts.clarification or 'is_bpl'
     elif bpl and not text.endswith('क्या') and '?' not in raw:
-        negative_bpl = re.search(rf'\b(?:{NO}|non)\s*(?:(?:in|on)\s+)?(?:the\s+)?bpl|(?:bpl|बीपीएल).{{0,30}}(?:नाही|नहीं|nahi|not)', raw)
+        negative_bpl = re.search(
+            rf'\b(?:{NO}|non)\s*(?:(?:in|on)\s+)?(?:the\s+)?bpl|(?:bpl|बीपीएल).{{0,30}}(?:नाही|नहीं|nahi|not)'
+            r"|(?:don['’]t|doesn['’]t|do not|does not) have (?:a )?bpl", raw,
+        )
         positive_bpl = has_any(text, ('on the bpl list', 'in the bpl list', 'bpl list', 'bpl card', 'bpl household', 'बीपीएल यादीत', 'bpl यादीत', 'बीपीएल सूची में', 'bpl list mein', 'bpl mein'))
         if negative_bpl or (no and raw.startswith(('no ', 'नहीं ', 'नाही ', 'nahi '))):
             facts.values['is_bpl'] = False
-        elif yes or positive_bpl:
+        elif yes or positive_bpl or text in {'i am bpl', 'bpl yes', 'मैं बीपीएल में हूँ'} or (
+            pending == 'is_bpl' and text in {'bpl', 'बीपीएल'}
+        ):
             facts.values['is_bpl'] = True
     elif pending == 'is_bpl' and text in re.findall(r'[^|]+', f'{YES}|{NO}'):
         facts.values['is_bpl'] = yes
@@ -282,7 +296,7 @@ def parse_facts(message: str, context: Context) -> Facts:
             facts.values['state'] = PLACE.validate_python(outside[1])
         except ValidationError:
             pass
-    elif pending == 'state' and not numbers and len(text.split()) <= 3 and not (
+    elif pending == 'state' and not has_any(text, UNCERTAIN) and not numbers and len(text.split()) <= 3 and not (
         bpl or yes or no or local_intent(text, False) or text in {'thanks', 'thank you', 'धन्यवाद', 'आभार', 'thankyou'}
     ):
         try:
@@ -301,9 +315,15 @@ def parse_facts(message: str, context: Context) -> Facts:
     if pending == 'beneficiary_category' and 'beneficiary_category' not in facts.values:
         if exact_category := next((category for category in BeneficiaryCategory if text in {category.value, category.value.replace('_', ' ')}), None):
             facts.values['beneficiary_category'] = exact_category
-    other_assistance = has_any(text, ('other government', 'monthly assistance', 'monthly government', 'इतर सरकारी', 'दूसरी सरकारी', 'dusri sarkari'))
+    other_assistance = has_any(text, (
+        'other government', 'monthly assistance', 'monthly government', 'other monthly', 'other pension',
+        'इतर सरकारी', 'दुसऱ्या सरकारी', 'दूसरी सरकारी', 'dusri sarkari',
+    ))
     if other_assistance or (pending == 'has_other_monthly_government_benefit' and text in re.findall(r'[^|]+', f'{YES}|{NO}')):
-        if yes or no or has_any(text, ('receive', 'receiving', 'मिलती', 'मिळते')):
+        if has_any(text, UNCERTAIN) or (yes and no):
+            facts.values['has_other_monthly_government_benefit'] = None
+            facts.clarification = 'has_other_monthly_government_benefit'
+        elif yes or no or has_any(text, ('receive', 'receiving', 'मिलती', 'मिळते')):
             facts.values['has_other_monthly_government_benefit'] = not no
     facts.district = next((key for key in DISTRICTS if contains(text, key)), None)
     return facts
