@@ -28,6 +28,7 @@ class Intent(StrEnum):
     REPEAT = 'repeat_previous_response'
     RESET = 'reset_conversation'
     CONFIRM_RESET = 'confirm_reset_conversation'
+    REPORT = 'prepare_report'
     UNSUPPORTED = 'unsupported_request'
 
 
@@ -54,6 +55,10 @@ class OpenApplicationGuidance(Contract):
     scheme_id: SchemeID
 
 
+class OpenReport(Contract):
+    type: Literal['open_report']
+
+
 class OpenApplicantSummary(Contract):
     type: Literal['open_applicant_summary']
     confirmed_fields: tuple[InputField, ...] = Field(min_length=1, max_length=9)
@@ -78,7 +83,7 @@ class RequestResetConfirmation(Contract):
 
 UiAction = Annotated[
     OpenRecommendations | OpenAssessment | OpenChecklist | OpenApplicationGuidance | OpenApplicantSummary
-    | ReplayResponse | ChangeLanguage | NavigateHome | RequestResetConfirmation,
+    | OpenReport | ReplayResponse | ChangeLanguage | NavigateHome | RequestResetConfirmation,
     Field(discriminator='type'),
 ]
 
@@ -161,6 +166,8 @@ class ChatResponse(Contract):
                 raise ValueError('Action requires a current checklist')
             if isinstance(action, OpenApplicationGuidance) and not self.application_steps:
                 raise ValueError('Action requires application guidance')
+            if isinstance(action, OpenReport) and self.intent != Intent.REPORT:
+                raise ValueError('Report action requires a report request')
             if isinstance(action, OpenRecommendations) and not self.candidate_assessments:
                 raise ValueError('Action requires current recommendations')
             if isinstance(action, ChangeLanguage) and action.language != self.language:
@@ -240,4 +247,4 @@ class Turn(TypedDict, total=False):
     uncertain_schemes: tuple[str, ...]
     details_requested: bool
     replay: bool
-    ui_command: Literal['home', 'summary', 'missing_position', 'ambiguous']
+    ui_command: Literal['home', 'summary', 'missing_position', 'ambiguous', 'report']

@@ -58,7 +58,7 @@ export type Checklist = {
   disclaimer: string
 }
 export type UiAction =
-  | { type: 'open_recommendations' | 'navigate_home' | 'replay_response' | 'request_reset_confirmation' }
+  | { type: 'open_report' | 'open_recommendations' | 'navigate_home' | 'replay_response' | 'request_reset_confirmation' }
   | { type: 'open_assessment' | 'open_checklist' | 'open_application_guidance'; scheme_id: 'ignoaps' | 'shravan_bal' | 'sanjay_gandhi' }
   | { type: 'open_applicant_summary'; confirmed_fields: ApplicantField[] }
   | { type: 'change_language'; language: Language }
@@ -67,6 +67,19 @@ export type ApplicantProgress = {
   confirmed_fields: ApplicantField[]
   missing_fields: ApplicantField[]
   scheme: { id: string; name: string } | null
+}
+
+export type CitizenReport = {
+  generated_at: string
+  verified_on: string
+  applicant_progress: ApplicantProgress
+  age: number | null
+  maharashtra_residency_years: number | null
+  is_bpl: boolean | null
+  has_other_monthly_government_benefit: boolean | null
+  assessment: Assessment
+  checklist: Checklist
+  sources: Source[]
 }
 
 export type ChatReply = {

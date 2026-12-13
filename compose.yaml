@@ -13,6 +13,7 @@ services:
       FINALE_RECOMMENDATIONS: ${FINALE_RECOMMENDATIONS:-false}
       FINALE_EXPLANATIONS: ${FINALE_EXPLANATIONS:-false}
       FINALE_ACTIONS: ${FINALE_ACTIONS:-false}
+      FINALE_REPORT: ${FINALE_REPORT:-false}
       FINALE_SHORT_SPEECH: ${FINALE_SHORT_SPEECH:-false}
       CHAT_INDEX_DIR: ${CHAT_INDEX_DIR:-/app/.chat-index}
       CHAT_SESSION_TTL_SECONDS: ${CHAT_SESSION_TTL_SECONDS:-1800}
@@ -40,6 +41,7 @@ services:
       args:
         VITE_FINALE_VOICE_LOOP: ${VITE_FINALE_VOICE_LOOP:-false}
         VITE_FINALE_VOICE_UI: ${VITE_FINALE_VOICE_UI:-false}
+        VITE_FINALE_REPORT: ${VITE_FINALE_REPORT:-false}
     depends_on:
       backend:
         condition: service_healthy

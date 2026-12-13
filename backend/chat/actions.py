@@ -1,9 +1,9 @@
 import re
 
-from .interpret import has_any
+from .interpret import has_any, normalize
 from .models import (
     ChangeLanguage, ChatResponse, Context, Intent, OpenApplicationGuidance, OpenApplicantSummary,
-    NavigateHome, OpenAssessment, OpenChecklist, OpenRecommendations, RequestResetConfirmation, Turn, UiAction,
+    NavigateHome, OpenAssessment, OpenReport, OpenChecklist, OpenRecommendations, RequestResetConfirmation, Turn, UiAction,
 )
 
 # Match a request shape and its target independently, including mixed-language requests.
@@ -47,6 +47,19 @@ DISCOVERY = re.compile(
 )
 
 
+REPORT = re.compile(
+    rf'(?:(?:prepare|create|{SHOW}) (?:me )?(?:my |an? |the )?'
+    r'(?:citizen |assistance |eligibility )?report(?: with (?:my |the )?(?:document checklist|documents))?'
+    r'|(?:माझा |माझ्या पात्रतेचा |माझ्या पात्रतेसाठी |कागदपत्रांसह |मेरी पात्रता |मेरी |दस्तावेजों के साथ |'
+    r'mera |meri (?:eligibility )?|maza |majha |eligibility |(?:my )?पात्रता )?(?:अहवाल|रिपोर्ट|report)'
+    r' (?:तयार करा|दाखवा|(?:तयार|तैयार) करो|दिखाओ|दिखाइए|बनाओ|बना दो|dikhao|banao|dakhva|taiyar kara))'
+)
+
+
+def is_report_request(text: str) -> bool:
+    return bool(REPORT.fullmatch(normalize(text)))
+
+
 def local_action_intent(text: str) -> Intent | None:
     if RESET.fullmatch(text):
         return Intent.RESET
@@ -69,6 +82,8 @@ def requested_artifacts(text: str) -> list[Intent]:
 
 
 CONTROL_COPY = {
+    'report': ('The assistance report preview is available.', 'मदत अहवालाचे पूर्वावलोकन उपलब्ध आहे.', 'सहायता रिपोर्ट का पूर्वावलोकन उपलब्ध है।'),
+    'report_select': ('Select a scheme to prepare your assistance report.', 'मदत अहवाल तयार करण्यासाठी योजना निवडा.', 'सहायता रिपोर्ट तैयार करने के लिए योजना चुनें।'),
     'home': ('I’ll take you to the welcome screen. You can resume here.', 'मुख्य पानावर जाऊया. हा संवाद पुन्हा सुरू करता येईल.', 'मुख्य पृष्ठ पर चलें। आप इस बातचीत पर वापस आ सकते हैं।'),
     'summary': ('Here are the details confirmed for this applicant.', 'या अर्जदारासाठी पुष्टी झालेली माहिती येथे दिली आहे.', 'इस आवेदक की पुष्टि की गई जानकारी यहाँ है।'),
     'unclear_applicant': ('Whose eligibility are we checking?', 'आपण कोणाची पात्रता तपासत आहोत?', 'हम किसकी पात्रता जाँच रहे हैं?'),
@@ -81,7 +96,11 @@ CONTROL_COPY = {
 def control_response(turn: Turn, context: Context) -> tuple[str, tuple[UiAction, ...]]:
     command = turn['ui_command']
     actions: tuple[UiAction, ...] = ()
-    if command == 'home':
+    if command == 'report':
+        if not context['scheme_id'] or context['pending'] in {'scheme', 'applicant'}:
+            command = 'report_select'
+        actions = (OpenReport(type='open_report'),)
+    elif command == 'home':
         actions = (NavigateHome(type='navigate_home'),)
     elif command == 'summary' and context['pending'] == 'applicant':
         command = 'unclear_applicant'

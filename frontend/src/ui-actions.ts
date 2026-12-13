@@ -13,6 +13,9 @@ export function validatedUiAction(reply: ChatReply): UiAction | undefined {
   if (!action || typeof action !== 'object') return
   const size = Object.keys(action).length
   switch (action.type) {
+    case 'open_report':
+      if (size === 1 && reply.intent === 'prepare_report') return action
+      break
     case 'open_recommendations':
       if (size === 1 && reply.candidate_assessments?.length &&
           reply.candidate_assessments.every((item) => reply.scheme_cards.some((card) => card.id === item.scheme_id))) return action

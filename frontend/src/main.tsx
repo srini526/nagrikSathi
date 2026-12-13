@@ -13,6 +13,7 @@ import type { Language } from './contracts'
 import { useConversation } from './use-conversation'
 import { useBackendHealth } from './use-backend-health'
 import { TextComposer, TranscriptReview, VoicePanel } from './voice-panel'
+import { ReportPreview } from './citizen-report'
 import { VoiceOverview } from './voice-overview'
 import './style.css'
 
@@ -145,6 +146,9 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const { health, retry } = useBackendHealth(apiUrl)
   const chat = useConversation(apiUrl, health === 'ready', home)
   const refined = import.meta.env.VITE_FINALE_VOICE_UI === 'true'
+  const reportEnabled = import.meta.env.VITE_FINALE_REPORT === 'true'
+  const [reportFor, setReportFor] = useState<string>()
+  const handledReport = useRef(0)
   const { language, turns, phase, sessionVersion } = chat
   const t = translator(language)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -167,6 +171,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const latest = turns.at(-1)
   const newestId = latest?.id
   const latestAction = latest?.action
+  const reportKey = sessionVersion + ':' + (newestId ?? 0)
   const applicantProgress = refined ? latest?.reply.message.applicant_progress : undefined
   const voiceEvidence = latestAction?.type.startsWith('open_')
   const idleForInput = chat.backendReady && ['idle', 'speaking', 'synthesizing'].includes(phase)
@@ -209,6 +214,12 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   useEffect(() => {
     if (newestId && follow.current) latestTurn.current?.scrollIntoView?.({ block: 'nearest' })
   }, [newestId])
+
+  useEffect(() => {
+    if (chat.reportRequest === handledReport.current) return
+    handledReport.current = chat.reportRequest
+    if (reportEnabled) setReportFor(reportKey)
+  }, [chat.reportRequest, reportEnabled, reportKey])
 
   useEffect(() => {
     if (!latestAction?.type.startsWith('open_')) return
@@ -292,6 +303,19 @@ export function App({ apiUrl }: { apiUrl?: string }) {
     window.print()
   }
 
+  function previewReport() {
+    chat.pauseForNavigation()
+    setReportFor(reportKey)
+  }
+
+  if (reportEnabled && reportFor === reportKey) {
+    return <ReportPreview {...{ language, t }} progress={checklistState.progress} fetchReport={chat.fetchReport}
+      checkExpiry={chat.checkExpiry} onClose={() => {
+        setReportFor(undefined)
+        requestAnimationFrame(() => document.getElementById('preview-report')?.focus())
+      }} />
+  }
+
   return (
     <>
       <a className="skip-link" href="#main">{t('skip')}</a>
@@ -365,6 +389,10 @@ export function App({ apiUrl }: { apiUrl?: string }) {
                 {!refined && <button className="quiet-button" type="button" onClick={() => open('text')}>{t('openText')}</button>}
               </div>
             </>}
+            {reportEnabled && latest && view !== 'welcome' && <button id="preview-report" className="outline-button report-preview-button"
+              type="button" onClick={previewReport} disabled={!idleForInput || chat.resetPrompt}>
+              <ClipboardCheck aria-hidden="true" />{t('previewReport')}
+            </button>}
             {view !== 'voice' && <>
             {active && (
               <section className="conversation" aria-labelledby="conversation-title">

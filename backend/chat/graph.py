@@ -10,7 +10,7 @@ from schemes.eligibility import assess
 from schemes.knowledge import KnowledgeBase
 from schemes.models import Applicant, Assessment, AssessmentStatus, BeneficiaryCategory, ChecklistRequest, InputField
 
-from .actions import HOME, NEGATED, POSITION, POSITIONS, SUMMARY, control_response, data_action, local_action_intent, requested_artifacts
+from .actions import HOME, NEGATED, POSITION, POSITIONS, SUMMARY, control_response, data_action, is_report_request, local_action_intent, requested_artifacts
 from .interpret import (
     DETAIL, INJECTION, NEW_SEARCH, PERSONAL, SENSITIVE, UNCERTAIN, Facts, applicant_with_facts, has_any, identify_language,
     local_intent, parse_facts, plain_digits, requested_language,
@@ -154,6 +154,8 @@ class ConversationGraph:
         actions = self.settings.finale_actions
         offered = previous.scheme_ids if (guided or actions) and previous and previous.candidate_assessments else ()
         position = POSITION.fullmatch(text) if actions and not named else None
+        if actions and self.settings.finale_report and is_report_request(text):
+            return {'intent': Intent.REPORT, 'action': Intent.REPORT, 'context': context, 'ui_command': 'report'}
         if actions:
             commands = [key for key, pattern in (('home', HOME), ('summary', SUMMARY)) if pattern.fullmatch(text)]
             if len(requested_artifacts(text)) > 1 or NEGATED.search(text) or (has_any(text, ('and', 'आणि', 'और')) and sum(

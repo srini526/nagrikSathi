@@ -26,6 +26,7 @@ class Settings(BaseSettings):
     chat_provider_timeout_seconds: float = Field(default=8, gt=0, le=30)
     finale_short_speech: bool = False
     finale_actions: bool = False
+    finale_report: bool = False
     finale_explanations: bool = False
     finale_recommendations: bool = False
     chat_retrieval_top_k: int = Field(default=4, ge=1, le=12)

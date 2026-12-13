@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import type { ChatReply, Language, SubmittedReply, Turn } from './contracts'
+import type { ChatReply, CitizenReport, Language, SubmittedReply, Turn } from './contracts'
 import { initialLanguage, readPreference, savePreference, type CopyKey } from './language'
 import { dispatchUiAction, validatedUiAction } from './ui-actions'
 import { canDetectSpeech, canRecord, RecordingError, ReplyAudio, startRecording } from './media'
@@ -88,6 +88,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   })
   const [error, setError] = useState<Issue>()
   const [expired, setExpired] = useState<'expired' | 'sessionLost'>()
+  const [reportRequest, setReportRequest] = useState(0)
   const [sessionVersion, setSessionVersion] = useState(0)
   const [clearVersion, setClearVersion] = useState(0)
   const operation = useRef<AbortController>(null)
@@ -620,8 +621,16 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         onHomeAction?.()
         return
       }
+      if (result.message.intent === 'prepare_report' && import.meta.env.VITE_FINALE_REPORT === 'true') {
+        setTranscript(undefined)
+        if (!suggestion && !fromVoice) setDraft('')
+        if (loop) endLoop('paused')
+        else finish(controller)
+        if (action?.type === 'open_report') setReportRequest((count) => count + 1)
+        return
+      }
       // A reply arriving after navigation may be kept for resume, but its actions are single-use.
-      renewDeadline()
+      if (result.message.intent !== 'prepare_report') renewDeadline()
       const turn = { id: ++turnId.current, action, input: result.message.status === 'rejected' ? null : message, language, reply: result }
       const resetRequested = result.message.intent === 'reset_conversation'
       const confirmReset = result.message.intent === 'confirm_reset_conversation'
@@ -651,7 +660,10 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       } else if (!suggestion && !fromVoice) {
         setDraft((current) => current.trim() === message ? '' : current)
       }
-      if (loop && (confirmReset || resetRequested)) {
+      if (result.message.intent === 'prepare_report') {
+        if (loop) endLoop('paused')
+        else finish(controller)
+      } else if (loop && (confirmReset || resetRequested)) {
         endLoop('paused')
       } else if (loop && result.message.status === 'rejected') {
         failLoop(loop, 'privateAudio')
@@ -789,6 +801,29 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     idleTimer.current = window.setTimeout(wait, ttl.current * 1000)
   }
 
+  async function fetchReport(signal: AbortSignal): Promise<CitizenReport | 'select' | 'unavailable' | undefined> {
+    const id = conversationId.current
+    if (checkExpiry() || signal.aborted) return
+    if (!id) return 'select'
+    try {
+      const report = await request<CitizenReport>(
+        'conversations/' + encodeURIComponent(id) + '/report?language=' + language,
+        signal, (res) => res.json(),
+      )
+      if (!signal.aborted && conversationId.current === id && !checkExpiry()) return report
+    } catch (cause) {
+      if (signal.aborted || conversationId.current !== id) return
+      if (cause instanceof ApiError) {
+        if (cause.status === 409) return 'select'
+        if (cause.status === 404 || cause.status === 410) {
+          clearSession(cause.status === 410 ? 'expired' : 'sessionLost')
+          return
+        }
+      }
+      return 'unavailable'
+    }
+  }
+
   async function checkSession() {
     const id = conversationId.current
     if (checkExpiry() || !id || !apiUrl || statusCheck.current) return
@@ -869,7 +904,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       setAutoReview(enabled)
       if (!enabled) stopAutoSend()
     },
-    countdown, stopAutoSend, pauseForNavigation, resetPrompt, dismissReset: () => setResetPrompt(false),
+    countdown, stopAutoSend, pauseForNavigation, fetchReport, checkExpiry, reportRequest, resetPrompt, dismissReset: () => setResetPrompt(false),
     guidePlaying, toggleGuide, discardTranscript, cancelRecording, recordingSupported: canRecord(),
     transcriptionFailures, retryVoiceStatus, canRetryVoice: Boolean(backendReady && voice === null && canRecord()),
   }

@@ -18,7 +18,7 @@ function Expand({ label, children, context }: { label: string; context?: string;
   )
 }
 
-function EvidenceList({ items }: { items: Evidence[] }) {
+export function EvidenceList({ items }: { items: Evidence[] }) {
   if (!items.length) return null
   return <ul className="evidence-list" lang="en">{items.map(({ text }, index) => <li key={index}>{text}</li>)}</ul>
 }
@@ -36,7 +36,7 @@ function Sources({ sources, t }: { sources: Source[]; t: Translate }) {
   )
 }
 
-function Portals({ portals, t }: { portals: Portal[]; t: Translate }) {
+export function Portals({ portals, t }: { portals: Portal[]; t: Translate }) {
   if (!portals.length) return null
   return (
     <div className="evidence-group">
@@ -66,7 +66,7 @@ function Benefits({ benefits, language, t }: { benefits: Benefit[]; language: La
   )
 }
 
-function Steps({ steps, t }: { steps: Evidence[]; t: Translate }) {
+export function Steps({ steps, t }: { steps: Evidence[]; t: Translate }) {
   if (!steps.length) return null
   return (
     <div className="evidence-group">
