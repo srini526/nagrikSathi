@@ -70,6 +70,7 @@ export type ApplicantProgress = {
 }
 
 export type CitizenReport = {
+  language?: Language
   generated_at: string
   verified_on: string
   applicant_progress: ApplicantProgress
@@ -92,6 +93,8 @@ export type ChatReply = {
   conversation_id: string
   intent: string
   language: Language
+  input_language?: Language | 'unsupported'
+  code_mixed?: boolean
   display_text: string
   scheme_cards: SchemeCard[]
   eligibility: Assessment | null
@@ -103,4 +106,4 @@ export type ChatReply = {
   status: 'ok' | 'degraded' | 'unsupported' | 'rejected'
 }
 export type SubmittedReply = { message: ChatReply; voiceId: string | null }
-export type Turn = { action?: UiAction; superseded?: boolean; id: number; input: string | null; language: Language; reply: SubmittedReply }
+export type Turn = { action?: UiAction; superseded?: boolean; id: number; input: string | null; inputLanguage?: Language; reply: SubmittedReply }

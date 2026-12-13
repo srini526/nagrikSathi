@@ -55,7 +55,9 @@ def test_cached_audio_reports_hit_and_checks_voice_settings(client, monkeypatch)
     token = reply.headers[VOICE_RESPONSE_HEADER]
     assert 'tts-generation;dur=' in speak(client, session, token).headers['server-timing']
     assert 'cache-hit;dur=' in speak(client, session, token).headers['server-timing']
+    original_configuration = client.get('/api/voice/status').json()['voice_configuration']
     monkeypatch.setattr(service.provider.settings, 'sarvam_tts_speaker', 'ratan')
+    assert client.get('/api/voice/status').json()['voice_configuration'] != original_configuration
     assert 'tts-generation;dur=' in speak(client, session, token).headers['server-timing']
     other, same = chat(client, 'How much is the Indira Gandhi pension benefit?')
     assert speak(client, other, token).status_code == 404

@@ -1,8 +1,9 @@
 import re
 
 from .interpret import has_any, normalize
+from .language import without_language_suffix
 from .models import (
-    ChangeLanguage, ChatResponse, Context, Intent, OpenApplicationGuidance, OpenApplicantSummary,
+    ChatResponse, Context, Intent, OpenApplicationGuidance, OpenApplicantSummary,
     NavigateHome, OpenAssessment, OpenReport, OpenChecklist, OpenRecommendations, RequestResetConfirmation, Turn, UiAction,
 )
 
@@ -57,7 +58,7 @@ REPORT = re.compile(
 
 
 def is_report_request(text: str) -> bool:
-    return bool(REPORT.fullmatch(normalize(text)))
+    return bool(REPORT.fullmatch(without_language_suffix(normalize(text))))
 
 
 def local_action_intent(text: str) -> Intent | None:
@@ -125,8 +126,6 @@ def data_action(reply: ChatResponse, intent: Intent) -> UiAction | None:
             return OpenApplicationGuidance(type='open_application_guidance', scheme_id=scheme)
     if intent in {Intent.DISCOVERY, Intent.ELIGIBILITY, Intent.COMPARE} and reply.candidate_assessments:
         return OpenRecommendations(type='open_recommendations')
-    if intent == Intent.LANGUAGE:
-        return ChangeLanguage(type='change_language', language=reply.language)
     if intent == Intent.CONFIRM_RESET:
         return RequestResetConfirmation(type='request_reset_confirmation')
     return None

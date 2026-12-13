@@ -45,7 +45,7 @@ def test_report_command_is_preview_only_and_does_not_renew(reports, language, co
     report = get_report(reports, key, language)
     assert report.status_code == 200 and report.headers['cache-control'] == 'no-store'
     assert report.json()['applicant_progress']['scheme']['name'] == response.applicant_progress.scheme.name
-    assert session.context is context and session.touched_at == touched_at
+    assert session.context == context | {'language': language} and session.touched_at == touched_at
 
 
 def test_complete_report_uses_assessment_and_checklist(reports):

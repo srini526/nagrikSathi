@@ -7,7 +7,8 @@ from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
 from schemes.models import Applicant, Assessment, Benefit, Checklist, Evidence, InputField, Limitation, Source
 
 Language = Literal['en', 'hi', 'mr']
-DetectedLanguage = Literal['en', 'hi', 'mr', 'mixed']
+InputLanguage = Language | Literal['unsupported']
+DetectedLanguage = InputLanguage | Literal['mixed', 'ambiguous']
 ConversationID = Annotated[str, Field(pattern=r'^[A-Za-z0-9_-]{32}$')]
 SchemeID = Literal['shravan_bal', 'ignoaps', 'sanjay_gandhi']
 
@@ -91,7 +92,7 @@ UiAction = Annotated[
 class ChatRequest(Contract):
     conversation_id: ConversationID
     message: Annotated[str, Field(min_length=1, max_length=1200)]
-    language: Language | None = None
+    language: Language | None = Field(default=None, description='Dashboard language, used as the final reply fallback.')
     confirm_reset: bool | None = None
 
 
@@ -124,6 +125,8 @@ class ChatResponse(Contract):
     conversation_id: ConversationID
     intent: Intent
     language: Language
+    input_language: InputLanguage | None = Field(default=None, exclude_if=lambda value: value is None)
+    code_mixed: bool = Field(default=False, exclude_if=lambda value: not value)
     display_text: str = Field(min_length=1)
     speech_text: str = Field(min_length=1, pattern=r'^[^\[\]`*_#<>\r\n]+$')
     scheme_ids: tuple[str, ...] = ()
@@ -180,6 +183,7 @@ class ChatResponse(Contract):
 class Classification(Contract):
     intent: Intent
     detected_language: DetectedLanguage | None = None
+    code_mixed: bool = False
     scheme_id: SchemeID | None = None
     continuity: Literal['continue', 'switch', 'new', 'unclear'] = 'unclear'
     eligibility_goal: Literal['criteria', 'personal'] | None = None
@@ -221,11 +225,18 @@ class Context(TypedDict):
 class Turn(TypedDict, total=False):
     conversation_id: ConversationID
     message: str
-    requested_language: Language | None
+    ui_language: Language | None
+    speech_language_code: str | None
+    speech_language_probability: float | None
     confirm_reset: bool | None
     context: Context
     language: Language
-    detected_language: DetectedLanguage
+    detected_language: InputLanguage | None
+    code_mixed: bool
+    ambiguous_language: bool
+    response_language_requested: bool
+    dashboard_language_requested: bool
+    unsupported_language: bool
     intent: Intent
     action: Intent
     selected_scheme: str | None

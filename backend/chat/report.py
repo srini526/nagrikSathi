@@ -9,6 +9,7 @@ from .models import ApplicantProgress, Context, Contract, Language, SelectedSche
 
 
 class CitizenReport(Contract):
+    language: Language
     generated_at: datetime
     verified_on: str
     applicant_progress: ApplicantProgress
@@ -36,7 +37,7 @@ def build_report(knowledge: KnowledgeBase, context: Context, language: Language)
     confirmed = tuple(applicant.model_dump(exclude_none=True))
     source_ids = {source.id for source in (*assessment.sources, *checklist.sources)}
     return CitizenReport(
-        generated_at=datetime.now(timezone.utc), verified_on=str(scheme.verified_on),
+        language=language, generated_at=datetime.now(timezone.utc), verified_on=str(scheme.verified_on),
         applicant_progress=ApplicantProgress(
             scheme=SelectedScheme(id=scheme.id, name=getattr(scheme.localization.names, language)),
             confirmed_fields=confirmed,

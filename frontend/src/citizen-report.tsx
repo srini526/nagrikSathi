@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeft, Printer, X } from 'lucide-react'
 import type { ApplicantField, CitizenReport, Language } from './contracts'
-import { assessmentLabel, fieldLabel, locales, type Translate } from './language'
+import { assessmentLabel, fieldLabel, locales, translator, type Translate } from './language'
 import { documentKey, EvidenceList, Portals, Steps, type ChecklistProgress } from './scheme-information'
 
 type ReportResult = CitizenReport | 'select' | 'unavailable' | undefined
@@ -90,8 +90,8 @@ function ReportDocument({ report, progress, language, t }: {
   </>
 }
 
-export function ReportPreview({ language, t, progress, fetchReport, checkExpiry, onClose }: {
-  language: Language; t: Translate; progress: ChecklistProgress; fetchReport: FetchReport
+export function ReportPreview({ language, reportLanguage, t, progress, fetchReport, checkExpiry, onClose }: {
+  language: Language; reportLanguage: Language; t: Translate; progress: ChecklistProgress; fetchReport: FetchReport
   checkExpiry: () => boolean; onClose: () => void
 }) {
   const [load] = useState(() => fetchReport)
@@ -149,18 +149,21 @@ export function ReportPreview({ language, t, progress, fetchReport, checkExpiry,
     window.print()
   }
 
+  const documentLanguage = typeof report === 'object' ? report.language ?? reportLanguage : reportLanguage
+  const reportText = translator(documentLanguage)
+
   return <main className="report-page" data-print-authorized={printing ? '' : undefined} lang={language}>
     <div className="report-toolbar">
       <button type="button" className="outline-button" onClick={onClose}><ArrowLeft aria-hidden="true" />{t('reportReturn')}</button>
       <button type="button" className="outline-button report-close" aria-label={t('reportClose')} onClick={onClose}><X aria-hidden="true" /></button>
     </div>
-    <article className="report-sheet" aria-labelledby="report-heading">
+    <article className="report-sheet" aria-labelledby="report-heading" lang={documentLanguage}>
       <header className="report-header">
         <p lang="en">NagrikSaathi</p>
-        <h1 id="report-heading" ref={heading} tabIndex={-1}>{t('reportTitle')}</h1>
+        <h1 id="report-heading" ref={heading} tabIndex={-1}>{reportText('reportTitle')}</h1>
       </header>
-      {typeof report === 'object' ? <ReportDocument {...{ report, progress, language, t }} /> :
-        <p role="status">{t(report === 'select' ? 'reportSelect' : report === 'unavailable' ? 'reportUnavailable' : 'connecting')}</p>}
+      {typeof report === 'object' ? <ReportDocument report={report} progress={progress} language={documentLanguage} t={reportText} /> :
+        <p role="status">{reportText(report === 'select' ? 'reportSelect' : report === 'unavailable' ? 'reportUnavailable' : 'connecting')}</p>}
     </article>
     {typeof report === 'object' && <div className="report-toolbar report-export">
       {changed && <p role="status">{t('reportChanged')}</p>}

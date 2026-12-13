@@ -65,8 +65,13 @@ def test_controls_and_scope(enabled):
     summary = send(enabled, key, 'माझी माहिती दाखवा')
     assert action(summary).confirmed_fields == ('age',)
     assert summary.ui_actions[0].model_dump() == {'type': 'open_applicant_summary', 'confirmed_fields': ('age',)}
-    assert action(send(enabled, key, 'हिंदीमध्ये बोला')).language == 'hi'
-    assert action(send(enabled, key, 'Switch to Marathi')).language == 'mr'
+    conversational = send(enabled, key, 'हिंदीमध्ये बोला')
+    assert conversational.language == 'hi' and conversational.ui_actions == ()
+    assert action(send(enabled, key, 'Switch the dashboard language to Marathi')).language == 'mr'
+    assert action(send(enabled, key, 'डॅशबोर्डची भाषा इंग्रजीत बदला')).language == 'en'
+    assert action(send(enabled, key, 'ऐप की भाषा हिंदी में बदलें')).language == 'hi'
+    requested = send(enabled, key, 'मराठी में जवाब दें')
+    assert requested.language == 'mr' and requested.ui_actions == ()
     assert action(send(enabled, key, 'Go back to the welcome screen')).type == 'navigate_home'
     assert enabled.get(f'/api/conversations/{key}').status_code == 204
     assert action(send(enabled, key, 'नवीन संवाद सुरू करा', confirm_reset=True)).type == 'request_reset_confirmation'
@@ -84,12 +89,17 @@ def test_controls_and_scope(enabled):
     assert stale.status_code == 404
 
 
-@pytest.mark.parametrize('phrase', ['Repeat that', 'पुन्हा सांगा', 'दोबारा बोलो', 'phir se bolo'])
-def test_replay_reuses_audio_authorization_without_a_turn(enabled, phrase):
+@pytest.mark.parametrize('language, initial, phrase', [
+    ('en', 'Show my recommendations', 'Repeat that'),
+    ('mr', 'योजना दाखवा', 'पुन्हा सांगा'),
+    ('hi', 'मेरे लिए कौन सी योजनाएं हैं', 'दोबारा बोलो'),
+    ('hi', 'मेरे लिए कौन सी योजनाएं हैं', 'phir se bolo'),
+])
+def test_replay_reuses_audio_authorization_without_a_turn(enabled, language, initial, phrase):
     from main import app
 
     key = create(enabled)
-    send(enabled, key, 'Show my recommendations')
+    assert send(enabled, key, initial).language == language
     session = app.state.chat_sessions.require(key)
     context, voice = session.context, session.voice_reply
     for _ in range(2):

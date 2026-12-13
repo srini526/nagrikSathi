@@ -9,7 +9,7 @@ type Pending = { resolve: (response: Response) => void; signal?: AbortSignal | n
 
 const streams: Track[] = []
 const audio: TestAudio[] = []
-const transcripts: { transcript: string; auto_submit_safe?: true }[] = []
+const transcripts: { transcript: string; auto_submit_safe?: true; language_code?: string; language_probability?: number }[] = []
 const calls: Stage[] = []
 const contexts: TestContext[] = []
 let host: HTMLElement
@@ -491,6 +491,7 @@ it.each([
   ['hi', 'हिन्दी', 'पुष्टि हो गई', 'आवेदक', 'बोल रहे हैं…'],
 ] as const)('renders the refined %s voice state and scoped progress', async (language, name, confirmed, applicant, speaking) => {
   vi.stubEnv('VITE_FINALE_VOICE_UI', 'true')
+  localStorage.setItem('nagriksaathi.language', language)
   let changed = false
   override.chat = () => Response.json({
     conversation_id: 'session', intent: 'eligibility_assessment', language,
@@ -503,7 +504,7 @@ it.each([
   }, { headers: { 'X-Voice-Response-Id': 'reply-test' } })
   await start()
   expect(host.querySelector('.voice-ui.voice-mode')).not.toBeNull()
-  expect(host.querySelector('#voice-activity')?.textContent).toContain('Listening')
+  expect(phase()).toBe('recording')
   await advance(550)
   rms = 0.04
   await advance(300)
@@ -524,6 +525,74 @@ it.each([
   await click('.quick-action-grid button')
   expect(calls.filter((stage) => stage === 'chat')).toHaveLength(2)
   expect(host.querySelector('.applicant-progress')?.textContent).not.toContain(confirmed)
+})
+
+
+it('keeps one continuous session and dashboard language across Marathi, English and Hindi', async () => {
+  vi.stubEnv('VITE_FINALE_VOICE_UI', 'true')
+  localStorage.setItem('nagriksaathi.language', 'mr')
+  const messages = [
+    { transcript: 'मला सरकारी योजनांची माहिती पाहिजे.', language_code: 'mr-IN', language_probability: .97 },
+    { transcript: 'What documents do I need?', language_code: 'en-IN', language_probability: .98 },
+    { transcript: 'इसके लिए आवेदन कहाँ करना है?', language_code: 'hi-IN', language_probability: .99 },
+  ]
+  const replies = [
+    ['mr', 'तुम्हाला कोणती योजना तपासायची आहे?'],
+    ['en', 'Start with proof of age.'],
+    ['hi', 'आवेदन तलाठी कार्यालय में करें।'],
+  ]
+  transcripts.push(...messages)
+  let index = 0
+  override.chat = () => {
+    const [language, display_text] = replies[index++]
+    return Response.json({
+      conversation_id: 'session', intent: 'scheme_information', language, input_language: language,
+      display_text, status: 'ok', active_scheme_id: 'ignoaps', scheme_cards: [],
+      benefits: [], application_steps: [], sources: [],
+    }, { headers: { 'X-Voice-Response-Id': 'fixture-id' } })
+  }
+
+  await start()
+  for (const [language, rendered] of replies) {
+    await utterance()
+    await send()
+    expect(phase()).toBe('speaking')
+    expect(loop()).toBe('active')
+    expect(host.querySelector('.voice-mode p[lang="' + language + '"]')?.textContent).toBe(rendered)
+    expect(host.querySelector('.voice-language [lang]')?.getAttribute('lang')).toBe(language)
+    expect(document.documentElement.lang).toBe('mr')
+    expect(localStorage.getItem('nagriksaathi.language')).toBe('mr')
+    await act(async () => audio.at(-1)?.onended?.())
+  }
+  const requests = vi.mocked(fetch).mock.calls
+  expect(requests.filter(([url, init]) => new URL(String(url)).pathname === '/api/conversations' && init?.method === 'POST')).toHaveLength(1)
+  const chats = requests.filter(([url]) => new URL(String(url)).pathname === '/api/chat')
+  expect(chats.map(([url, init]) => {
+    const query = new URL(String(url)).searchParams
+    const body = JSON.parse(String(init?.body))
+    return [body.conversation_id, body.language, query.get('speech_language_code'), query.get('speech_language_probability')]
+  })).toEqual(messages.map((message) => ['session', 'mr', message.language_code, String(message.language_probability)]))
+  expect(calls.filter((stage) => stage === 'synthesize')).toHaveLength(3)
+})
+
+it('drops stale recognition metadata when a manual transcript is edited into another language', async () => {
+  vi.stubEnv('VITE_FINALE_VOICE_LOOP', 'false')
+  transcripts.push({ transcript: 'मला माहिती पाहिजे.', language_code: 'mr-IN', language_probability: .94 })
+  await mount()
+  await click('.voice-panel .consent input')
+  await click('.mic-button')
+  await click('.mic-button')
+  await advance(1)
+  const review = host.querySelector<HTMLTextAreaElement>('#transcript')!
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(review, 'What documents do I need?')
+    review.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  await send()
+  const call = vi.mocked(fetch).mock.calls.find(([url]) => new URL(String(url)).pathname === '/api/chat')!
+  expect(new URL(String(call[0])).search).toBe('')
+  expect(JSON.parse(String(call[1]?.body)).message).toBe('What documents do I need?')
+  expect(calls).toEqual(['transcribe', 'chat', 'synthesize'])
 })
 
 it('keeps the focused F4 layout when the UI flag is disabled', async () => {

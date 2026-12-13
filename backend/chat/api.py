@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from langgraph.errors import GraphRecursionError
 
 from .actions import is_report_request
+from .language import LANGUAGE_CODE_PATTERN
 from .report import CitizenReport, build_report
 from .models import ChatRequest, ChatResponse, ConversationCreated, ConversationID, Intent, Language, ReplayResponse
 from .providers import continuous_voice
@@ -34,25 +37,37 @@ async def continuous_request(continuous: bool = False):
 
 @router.post('/chat', dependencies=[Depends(continuous_request)],
              responses={**SESSION_ERRORS, 503: {'description': 'Conversation processing unavailable'}})
-async def chat(body: ChatRequest, request: Request, response: Response) -> ChatResponse:
+async def chat(
+    body: ChatRequest, request: Request, response: Response,
+    speech_language_code: Annotated[str | None, Query(pattern=LANGUAGE_CODE_PATTERN)] = None,
+    speech_language_probability: Annotated[float | None, Query(ge=0, le=1)] = None,
+) -> ChatResponse:
     response.headers['Cache-Control'] = 'no-store'
     try:
         settings = request.app.state.settings
         report_request = settings.finale_actions and settings.finale_report and is_report_request(body.message)
         async with request.app.state.chat_sessions.use(body.conversation_id, touch=not report_request) as session:
             with collect_timings() as timings:
-                context, reply = await request.app.state.chat_graph.turn(body, session.context)
+                context, reply = await request.app.state.chat_graph.turn(
+                    body, session.context, speech_language_code=speech_language_code,
+                    speech_language_probability=speech_language_probability,
+                )
             if timings:
                 response.headers['Server-Timing'] = server_timing(timings)
             request.app.state.chat_sessions.require(body.conversation_id)
             previous = session.voice_reply
-            if request.app.state.settings.finale_actions and reply.intent == Intent.REPEAT and previous:
+            if (settings.finale_actions and reply.intent == Intent.REPEAT and previous
+                    and previous.language == reply.language):
+                if session.context['language'] != context['language']:
+                    session.context = session.context | {'language': context['language']}
                 response.headers[VOICE_RESPONSE_HEADER] = previous.id
                 return reply.model_copy(update={
                     'display_text': previous.text, 'speech_text': previous.text, 'language': previous.language,
                     'ui_actions': (ReplayResponse(type='replay_response'),),
                 })
             if reply.intent == Intent.REPORT or any(action.type == 'navigate_home' for action in reply.ui_actions):
+                if session.context['language'] != context['language']:
+                    session.context = session.context | {'language': context['language']}
                 return reply
             session.context = context
             if response_id := session.set_voice_reply(reply):

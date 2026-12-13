@@ -10,12 +10,19 @@ import { continuousVoiceDefaults } from './voice-activity'
 type VoiceStatus = {
   transcription_available: boolean
   synthesis_available: boolean
+  voice_configuration?: string
   max_audio_seconds: number
   max_audio_bytes: number
   audio_types: string[]
 }
 
-type Transcript = { transcript: string; language?: Language; auto_submit_safe?: true }
+type Transcript = {
+  transcript: string
+  language?: Language
+  language_code?: string
+  language_probability?: number
+  auto_submit_safe?: true
+}
 type Phase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'confirming' | 'thinking' | 'synthesizing' | 'speaking'
 type Issue = Extract<CopyKey, 'network' | 'speechError' | 'chatError' | 'privateAudio' |
   'loopLimit' | 'loopSilence' | 'tooLong' | 'unsupportedMic' | 'unclear' | 'audioExpired' | 'denied' | 'microphoneError' | 'playbackError'>
@@ -29,8 +36,8 @@ type VoiceLoop = {
   lastSpeechAt?: number
 }
 
-function audioKey(reply: SubmittedReply) {
-  return reply.voiceId ? reply.message.conversation_id + '/' + reply.message.language + '/' + reply.voiceId : undefined
+function audioKey(reply: SubmittedReply, configuration?: string) {
+  return reply.voiceId ? JSON.stringify([reply.message.conversation_id, reply.voiceId, reply.message.language, configuration]) : undefined
 }
 
 function releaseLoop(loop: VoiceLoop | null) {
@@ -88,7 +95,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   })
   const [error, setError] = useState<Issue>()
   const [expired, setExpired] = useState<'expired' | 'sessionLost'>()
-  const [reportRequest, setReportRequest] = useState(0)
+  const [reportRequest, setReportRequest] = useState<{ count: number; language: Language }>()
   const [sessionVersion, setSessionVersion] = useState(0)
   const [clearVersion, setClearVersion] = useState(0)
   const operation = useRef<AbortController>(null)
@@ -488,7 +495,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         measureVoice('cache-miss', started, 0)
       }
       if (readServerTiming(server, 'cache-hit') !== undefined) measureVoice('cache-server', started, 0)
-      player.load(audio, audioKey(result))
+      player.load(audio, audioKey(result, voice?.voice_configuration))
       setAudioReady(true)
       if (!loop) finish(controller)
       playAudio(loop, controller, timing)
@@ -560,8 +567,15 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         renewDeadline()
       }
       chatStarted = performance.now()
-      const path = loop ? 'chat?continuous=true' : 'chat'
-      return request(path, signal, async (res) => ({
+      const query = new URLSearchParams()
+      if (loop) query.set('continuous', 'true')
+      if (fromVoice && transcript?.language_code) {
+        query.set('speech_language_code', transcript.language_code)
+        if (transcript.language_probability !== undefined) {
+          query.set('speech_language_probability', String(transcript.language_probability))
+        }
+      }
+      return request(query.size ? 'chat?' + query.toString() : 'chat', signal, async (res) => ({
         result: { message: await res.json() as ChatReply, voiceId: res.headers.get('X-Voice-Response-Id') },
         server: res.headers.get('Server-Timing'),
       }), {
@@ -602,7 +616,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       if (replayRequested) {
         setTranscript(undefined)
         if (!suggestion && !fromVoice) setDraft('')
-        if (player.matches(audioKey(result))) {
+        if (player.matches(audioKey(result, voice?.voice_configuration))) {
           if (!loop) finish(controller)
           playAudio(loop, controller, timing, true)
         } else if (result.voiceId && voice?.synthesis_available) {
@@ -626,15 +640,21 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         if (!suggestion && !fromVoice) setDraft('')
         if (loop) endLoop('paused')
         else finish(controller)
-        if (action?.type === 'open_report') setReportRequest((count) => count + 1)
+        if (action?.type === 'open_report') {
+          setReportRequest((previous) => ({ count: (previous?.count ?? 0) + 1, language: result.message.language }))
+        }
         return
       }
       // A reply arriving after navigation may be kept for resume, but its actions are single-use.
       if (result.message.intent !== 'prepare_report') renewDeadline()
-      const turn = { id: ++turnId.current, action, input: result.message.status === 'rejected' ? null : message, language, reply: result }
+      const detected = result.message.input_language
+      const turn = {
+        id: ++turnId.current, action, input: result.message.status === 'rejected' ? null : message,
+        inputLanguage: detected === 'unsupported' ? undefined : detected, reply: result,
+      }
       const resetRequested = result.message.intent === 'reset_conversation'
       const confirmReset = result.message.intent === 'confirm_reset_conversation'
-      const reusable = !resetRequested && !result.message.applicant_changed && player.matches(audioKey(result))
+      const reusable = !resetRequested && !result.message.applicant_changed && player.matches(audioKey(result, voice?.voice_configuration))
       if (!reusable) player.clear()
       setAudioReady(reusable)
       setTurns((previous) => {
@@ -645,11 +665,6 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         return [...recent.map((item) => ({ ...item, superseded: true })), turn]
       })
       setTranscript(undefined)
-      if (result.message.language !== language && result.message.status !== 'rejected' &&
-          !result.message.ui_actions?.some((item) => item?.type === 'change_language')) {
-        setLanguage(result.message.language)
-        savePreference('language', result.message.language)
-      }
       if (confirmReset && current && !result.message.ui_actions?.length) setResetPrompt(true)
       if (resetRequested || result.message.applicant_changed || result.message.screening_changed) {
         setSessionVersion((version) => version + 1)
@@ -701,7 +716,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     if (checkExpiry()) return
     if (phase !== 'idle' || operation.current || !reply?.voiceId) return
     stopGuide()
-    if (player.matches(audioKey(reply))) {
+    if (player.matches(audioKey(reply, voice?.voice_configuration))) {
       playAudio(undefined, undefined, undefined, true)
     } else if (backendReady) {
       const controller = begin('synthesizing')
@@ -801,13 +816,13 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     idleTimer.current = window.setTimeout(wait, ttl.current * 1000)
   }
 
-  async function fetchReport(signal: AbortSignal): Promise<CitizenReport | 'select' | 'unavailable' | undefined> {
+  async function fetchReport(signal: AbortSignal, reportLanguage = reply?.message.language ?? language): Promise<CitizenReport | 'select' | 'unavailable' | undefined> {
     const id = conversationId.current
     if (checkExpiry() || signal.aborted) return
     if (!id) return 'select'
     try {
       const report = await request<CitizenReport>(
-        'conversations/' + encodeURIComponent(id) + '/report?language=' + language,
+        'conversations/' + encodeURIComponent(id) + '/report?language=' + reportLanguage,
         signal, (res) => res.json(),
       )
       if (!signal.aborted && conversationId.current === id && !checkExpiry()) return report
@@ -843,7 +858,9 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
 
   function editTranscript(value: string) {
     stopAutoSend()
-    setTranscript((previous) => previous && { ...previous, transcript: value })
+    setTranscript((previous) => previous && (value.trim() === previous.transcript.trim()
+      ? { ...previous, transcript: value }
+      : { transcript: value }))
   }
 
   const submitCurrent = useRef(submit)

@@ -90,11 +90,12 @@ def test_context_limits_and_subject_privacy(client):
     assert sum(len(item['user']) + len(item['assistant']) for item in history.context['history']) <= 2400
 
 
-@pytest.mark.parametrize(('language', 'word'), (('mr', 'कुटुंब'), ('hi', 'परिवार'), ('en', 'household')))
-def test_selected_language_wins_for_code_mixed_input(client, language, word):
-    reply = send(client, create(client), 'श्रवण बाळ eligibility criteria बताइए', language=language)
-    assert reply.language == language and word in reply.display_text and word in reply.speech_text
-    assert reply.scheme_cards[0].name == getattr(app.state.chat_graph.knowledge.get_scheme('shravan_bal').localization.names, language)
+@pytest.mark.parametrize('dashboard', ('en', 'hi', 'mr'))
+def test_code_mixed_input_wins_over_dashboard_language(client, dashboard):
+    reply = send(client, create(client), 'श्रवण बाळ eligibility criteria बताइए', language=dashboard)
+    assert reply.language == reply.input_language == 'hi' and reply.code_mixed
+    assert 'परिवार' in reply.display_text and 'परिवार' in reply.speech_text
+    assert reply.scheme_cards[0].name == app.state.chat_graph.knowledge.get_scheme('shravan_bal').localization.names.hi
 
 
 def test_spoken_language_switch_overrides_request_language_and_reset_can_wait(client):

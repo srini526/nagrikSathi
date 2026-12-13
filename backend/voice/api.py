@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import shutil
 import time
 from collections import OrderedDict, deque
@@ -11,6 +12,8 @@ from starlette.requests import ClientDisconnect
 
 from chat.api import continuous_request
 from chat.interpret import safe_voice_question
+from chat.language import detect_input
+from chat.retrieval import normalize
 from chat.models import Contract, ConversationID
 from chat.timing import collect_timings, server_timing, time_stage
 from chat.sessions import SessionExpired, SessionNotFound, VoiceReply
@@ -30,6 +33,7 @@ class VoiceStatus(BaseModel):
     provider: Literal['sarvam'] = 'sarvam'
     transcription_available: bool
     synthesis_available: bool
+    voice_configuration: str
     max_audio_seconds: int
     max_audio_bytes: int
     audio_types: list[str]
@@ -50,7 +54,7 @@ class VoiceService:
         self.ffmpeg = shutil.which('ffmpeg')
         self.active = 0
         self.recent: deque[tuple[float, str]] = deque()
-        self.replies: OrderedDict[str, tuple[tuple[str, str, str, str], bytes]] = OrderedDict()
+        self.replies: OrderedDict[str, tuple[tuple[str, str, str, str, str], bytes]] = OrderedDict()
 
     @contextmanager
     def limit(self, request: Request):
@@ -70,8 +74,7 @@ class VoiceService:
             self.active -= 1
 
     async def speak(self, reply: VoiceReply) -> bytes:
-        settings = self.provider.settings
-        signature = (reply.language, reply.text, settings.sarvam_tts_model, settings.sarvam_tts_speaker)
+        signature = (reply.language, reply.text, *self.provider.voice_configuration)
         cached = self.replies.get(reply.id)
         if cached and cached[0] == signature:
             with time_stage('cache-hit'):
@@ -101,6 +104,7 @@ async def status(request: Request, response: Response) -> VoiceStatus:
     return VoiceStatus(
         transcription_available=voice.provider.enabled and bool(voice.ffmpeg),
         synthesis_available=voice.provider.enabled,
+        voice_configuration=hashlib.sha256('\0'.join(voice.provider.voice_configuration).encode()).hexdigest()[:16],
         max_audio_seconds=voice.provider.settings.voice_max_audio_seconds,
         max_audio_bytes=voice.provider.settings.voice_max_audio_bytes,
         audio_types=list(AUDIO_FORMATS),
@@ -142,7 +146,9 @@ async def transcribe(request: Request, response: Response) -> ReviewedTranscript
     except (TimeoutError, ClientDisconnect):
         raise HTTPException(408, 'The recording upload was interrupted. Please try again.', headers=NO_STORE) from None
     response.headers.update(NO_STORE)
-    return ReviewedTranscript(**result.model_dump(), auto_submit_safe=True if safe_voice_question(result.transcript) else None)
+    detected = detect_input(normalize(result.transcript), result.language_code, result.language_probability)
+    public = result.model_dump() | {'language': detected.language if detected.language in {'en', 'hi', 'mr'} else None}
+    return ReviewedTranscript(**public, auto_submit_safe=True if safe_voice_question(result.transcript) else None)
 
 
 @router.post('/synthesize', dependencies=[Depends(continuous_request)], response_class=Response, responses={

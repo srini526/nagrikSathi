@@ -78,7 +78,8 @@ def test_localized_why_correction_and_checklist(explained, lang, why, met, sourc
     assert met in detail.speech_text and source in detail.speech_text and "65" in detail.speech_text
     assert "http" not in detail.speech_text
     assert send(explained, key, "documents", language=lang).checklist.required_documents
-    correction = send(explained, key, "My age is 62", language=lang)
+    correction_text = {'en': 'My age is 62', 'mr': 'माझे वय 62 आहे', 'hi': 'मेरी उम्र 62 है'}
+    correction = send(explained, key, correction_text[lang], language=lang)
     assert correction.screening_changed and correction.eligibility.status == "requires_manual_verification"
     assert conflict in correction.speech_text
     assert send(explained, key, "How do I apply?", language=lang).application_steps

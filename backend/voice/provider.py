@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from chat.interpret import SENSITIVE, plain_digits
+from chat.language import LANGUAGE_CODE_PATTERN
 from chat.models import Language
 from chat.providers import continuous_voice
 
@@ -41,7 +42,7 @@ class SarvamTranscript(BaseModel):
     model_config = ConfigDict(strict=True, str_strip_whitespace=True)
 
     transcript: str = Field(max_length=1200)
-    language_code: str | None = Field(default=None, pattern=r'^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8}){0,3}$')
+    language_code: str | None = Field(default=None, pattern=LANGUAGE_CODE_PATTERN)
     language_probability: float | None = Field(default=None, ge=0, le=1)
 
 
@@ -138,13 +139,18 @@ class Sarvam:
             **result.model_dump(), language={'en': 'en', 'hi': 'hi', 'mr': 'mr'}.get(code),
         )
 
+    @property
+    def voice_configuration(self) -> tuple[str, str, str]:
+        return self.settings.sarvam_tts_model, self.settings.sarvam_tts_speaker, 'wav'
+
     async def synthesize(self, text: str, language: Language) -> bytes:
         if not 1 <= len(text) <= 2500:
             raise VoiceError(422, 'This reply is outside the supported length for spoken audio.')
+        model, speaker, codec = self.voice_configuration
         raw = await self._post(
             'text-to-speech', max_bytes=(MAX_TTS_BYTES * 4 // 3) + 1024,
-            json={'text': text, 'language_code': LANGUAGE_CODES[language], 'model': self.settings.sarvam_tts_model,
-                  'speaker': self.settings.sarvam_tts_speaker, 'output_audio_codec': 'wav',
+            json={'text': text, 'language_code': LANGUAGE_CODES[language], 'model': model,
+                  'speaker': speaker, 'output_audio_codec': codec,
                   'enable_cached_responses': False},
         )
         try:

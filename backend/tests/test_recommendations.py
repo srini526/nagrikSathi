@@ -31,7 +31,7 @@ def check_catalog(client, reply):
     ('mr', 'मला कोणती पेन्शन योजना मिळू शकते?', 'माझं वय ६८ वर्षं आहे.', 'मी महाराष्ट्रात राहतो.', 'हो', 'नाही', '२०', 'वेगवेगळे पर्याय'),
     ('hi', 'मुझे कौन सी पेंशन मिल सकती है?', 'मेरी उम्र ६८ है', 'मैं महाराष्ट्र में रहता हूँ', 'हाँ', 'नहीं', '२०', 'अलग-अलग विकल्प'),
     ('en', 'Which pension can I get?', 'I am 68', 'I live in Maharashtra', 'yes', 'no', '20', 'alternatives'),
-    ('hi', 'Kaunsi pension mere liye hai?', 'My age is 68', 'Maharashtra', 'haan', 'nahi', '20', 'अलग-अलग विकल्प'),
+    ('hi', 'Kaunsi pension mere liye hai?', 'Meri umar 68 saal hai', 'Maharashtra', 'haan', 'nahi', '20', 'अलग-अलग विकल्प'),
 ])
 def test_discovery_journey(guided, lang, question, age, state, yes, no, years, warning):
     key = create(guided)

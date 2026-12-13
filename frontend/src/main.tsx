@@ -147,7 +147,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const chat = useConversation(apiUrl, health === 'ready', home)
   const refined = import.meta.env.VITE_FINALE_VOICE_UI === 'true'
   const reportEnabled = import.meta.env.VITE_FINALE_REPORT === 'true'
-  const [reportFor, setReportFor] = useState<string>()
+  const [reportFor, setReportFor] = useState<{ key: string; language: Language }>()
   const handledReport = useRef(0)
   const { language, turns, phase, sessionVersion } = chat
   const t = translator(language)
@@ -169,6 +169,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const [printId, setPrintId] = useState<number>()
   const active = view === 'text'
   const latest = turns.at(-1)
+  const replyLanguage = latest?.reply.message.language ?? language
   const newestId = latest?.id
   const latestAction = latest?.action
   const reportKey = sessionVersion + ':' + (newestId ?? 0)
@@ -216,9 +217,9 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   }, [newestId])
 
   useEffect(() => {
-    if (chat.reportRequest === handledReport.current) return
-    handledReport.current = chat.reportRequest
-    if (reportEnabled) setReportFor(reportKey)
+    if (!chat.reportRequest || chat.reportRequest.count === handledReport.current) return
+    handledReport.current = chat.reportRequest.count
+    if (reportEnabled) setReportFor({ key: reportKey, language: chat.reportRequest.language })
   }, [chat.reportRequest, reportEnabled, reportKey])
 
   useEffect(() => {
@@ -305,11 +306,12 @@ export function App({ apiUrl }: { apiUrl?: string }) {
 
   function previewReport() {
     chat.pauseForNavigation()
-    setReportFor(reportKey)
+    setReportFor({ key: reportKey, language: replyLanguage })
   }
 
-  if (reportEnabled && reportFor === reportKey) {
-    return <ReportPreview {...{ language, t }} progress={checklistState.progress} fetchReport={chat.fetchReport}
+  if (reportEnabled && reportFor?.key === reportKey) {
+    return <ReportPreview {...{ language, t }} reportLanguage={reportFor.language} progress={checklistState.progress}
+      fetchReport={(signal) => chat.fetchReport(signal, reportFor.language)}
       checkExpiry={chat.checkExpiry} onClose={() => {
         setReportFor(undefined)
         requestAnimationFrame(() => document.getElementById('preview-report')?.focus())
@@ -356,7 +358,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
             <div>
               <h1>{t('voiceMode')}</h1>
               {refined && <div className="voice-context">
-                <span className="voice-language"><Globe2 aria-hidden="true" /><span lang={language}>{languageNames[language]}</span></span>
+                <span className="voice-language"><Globe2 aria-hidden="true" /><span lang={replyLanguage}>{languageNames[replyLanguage]}</span></span>
                 {applicantProgress?.scheme && <span className="selected-scheme">
                   <span>{t('selectedScheme')}</span><strong lang={latest?.reply.message.language}>{applicantProgress.scheme.name}</strong>
                 </span>}
@@ -404,7 +406,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
                     <article className="turn" key={turn.id} ref={latest ? latestTurn : undefined} tabIndex={latest ? -1 : undefined}>
                       <div className="user-message">
                         <span>{t('you')}</span>
-                        <p lang={turn.input ? turn.language : language}>{turn.input ?? t('privateMessage')}</p>
+                        <p lang={turn.input ? turn.inputLanguage : language}>{turn.input ?? t('privateMessage')}</p>
                       </div>
                       <div className="assistant-message">
                         <div className="reply-label"><BrandMark /><span>{t('reply')}</span></div>

@@ -12,10 +12,11 @@ from schemes.models import Applicant, Assessment, AssessmentStatus, BeneficiaryC
 
 from .actions import HOME, NEGATED, POSITION, POSITIONS, SUMMARY, control_response, data_action, is_report_request, local_action_intent, requested_artifacts
 from .interpret import (
-    DETAIL, INJECTION, NEW_SEARCH, PERSONAL, SENSITIVE, UNCERTAIN, Facts, applicant_with_facts, has_any, identify_language,
-    local_intent, parse_facts, plain_digits, requested_language,
+    DETAIL, INJECTION, NEW_SEARCH, PERSONAL, SENSITIVE, UNCERTAIN, Facts, applicant_with_facts, has_any,
+    local_intent, parse_facts, plain_digits,
 )
-from .models import ApplicantProgress, SelectedScheme, ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
+from .language import detect_input, mix_english, response_request, without_language_suffix
+from .models import ChangeLanguage, ApplicantProgress, SelectedScheme, ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
 from .providers import InvalidProviderOutput, ProviderError, Settings, WorkersAI
 from .retrieval import SchemeRetriever, normalize
 from .timing import time_stage
@@ -34,7 +35,9 @@ CLASSIFY = (
     'Use scheme_discovery for general exploration and follow_up for answers to a pending question. '
     'Propose only facts the speaker states, with ambiguity when unclear. Some numerals are masked. '
     'Use unsupported_request for unrelated questions, changes to rules, application submission or private data. '
-    'Never decide eligibility. Use reply_language only for a request to change reply language.'
+    'Never decide eligibility. For detected_language, identify the language of the latest message alone, '
+    'including Romanized Marathi or Hindi. For code-mixing set code_mixed and give the dominant language. '
+    'Use unsupported for an identifiable language outside those three languages, ambiguous for short or unclear language.'
 )
 
 
@@ -102,13 +105,18 @@ class ConversationGraph:
         graph.add_edge('validate_response', END)
         self.workflow = graph.compile()
 
-    async def turn(self, request: ChatRequest, context: Context) -> tuple[Context, ChatResponse]:
+    async def turn(self, request: ChatRequest, context: Context, *, speech_language_code: str | None = None,
+                   speech_language_probability: float | None = None) -> tuple[Context, ChatResponse]:
         with tracing_context(enabled=False):
             result = await self.workflow.ainvoke({
                 'conversation_id': request.conversation_id, 'message': request.message,
-                'requested_language': request.language, 'confirm_reset': request.confirm_reset, 'context': context,
+                'ui_language': request.language, 'confirm_reset': request.confirm_reset, 'context': context,
+                'speech_language_code': speech_language_code, 'speech_language_probability': speech_language_probability,
             }, config={'recursion_limit': 10})
         current, response = result['context'], result['response']
+        response = response.model_copy(update={
+            'input_language': result.get('detected_language'), 'code_mixed': result.get('code_mixed', False),
+        })
         if self.settings.finale_actions:
             progress = ApplicantProgress()
             if current['pending'] != 'applicant':
@@ -131,13 +139,24 @@ class ConversationGraph:
 
     def validate_input(self, turn: Turn) -> dict:
         message = plain_digits(turn['message'])
-        preferred, detected = identify_language(normalize(message))
-        language = turn['requested_language'] or turn['context']['language'] or preferred
-        updates = {'language': language, 'detected_language': detected}
+        text = normalize(message)
+        detected = detect_input(text, turn.get('speech_language_code'), turn.get('speech_language_probability'))
+        requested, dashboard = response_request(text)
+        supported = {'en', 'hi', 'mr'}
+        language = (requested if requested in supported else None) or (
+            detected.language if detected.language in supported else None
+        ) or turn['context']['language'] or turn.get('ui_language') or 'en'
+        updates = {
+            'language': language, 'detected_language': detected.language, 'code_mixed': detected.mixed,
+            'ambiguous_language': detected.ambiguous, 'response_language_requested': requested in supported,
+            'dashboard_language_requested': dashboard,
+        }
         if SENSITIVE.search(message):
             return updates | {'message': '', 'error': 'sensitive_input', 'intent': Intent.UNSUPPORTED}
         if INJECTION.search(normalize(message)) or not normalize(message):
             return updates | {'message': '', 'intent': Intent.UNSUPPORTED}
+        if requested == 'unsupported' or detected.language == 'unsupported':
+            return updates | {'message': '', 'intent': Intent.UNSUPPORTED, 'unsupported_language': True}
         return updates | {'message': message}
 
     @staticmethod
@@ -154,10 +173,11 @@ class ConversationGraph:
         actions = self.settings.finale_actions
         offered = previous.scheme_ids if (guided or actions) and previous and previous.candidate_assessments else ()
         position = POSITION.fullmatch(text) if actions and not named else None
-        if actions and self.settings.finale_report and is_report_request(text):
+        command_text = without_language_suffix(text) if turn['response_language_requested'] else text
+        if actions and self.settings.finale_report and is_report_request(command_text):
             return {'intent': Intent.REPORT, 'action': Intent.REPORT, 'context': context, 'ui_command': 'report'}
         if actions:
-            commands = [key for key, pattern in (('home', HOME), ('summary', SUMMARY)) if pattern.fullmatch(text)]
+            commands = [key for key, pattern in (('home', HOME), ('summary', SUMMARY)) if pattern.fullmatch(command_text)]
             if len(requested_artifacts(text)) > 1 or NEGATED.search(text) or (has_any(text, ('and', 'आणि', 'और')) and sum(
                 bool(re.search(pattern, text)) for pattern in (r'reset|start a new|नवीन संवाद', r'home|मुख्य पान', r'repeat|पुन्हा|दोबारा', r'switch|मध्ये बोला')
             ) > 1):
@@ -182,17 +202,19 @@ class ConversationGraph:
                     named = (offered[position],)
                     break
         uncertain = self.retrieval.fuzzy_schemes(text) if not named else ()
-        local_action = local_action_intent(text) if actions else None
-        intent = Intent.INFORMATION if ordinal else local_action or local_intent(text, bool(named))
-        switch = requested_language(text)
-        language = switch or turn['language']
+        local_action = local_action_intent(command_text) if actions else None
+        intent = Intent.INFORMATION if ordinal else local_action or local_intent(command_text, bool(named))
+        switch = turn['response_language_requested']
+        language = turn['language']
+        if turn['dashboard_language_requested']:
+            intent = Intent.LANGUAGE
         if intent == Intent.RESET and (actions or turn.get('confirm_reset') is False):
             intent = Intent.CONFIRM_RESET
         if intent in {Intent.RESET, Intent.REPEAT, Intent.CONFIRM_RESET} or switch and intent is None:
             intent = intent or Intent.LANGUAGE
             return {
                 'language': language, 'intent': intent, 'action': intent,
-                'context': new_context() if intent == Intent.RESET else context | {'language': language},
+                'context': new_context() if intent == Intent.RESET else context,
             }
 
         choosing = bool(len(named) == 1 and named[0] in offered and intent == Intent.INFORMATION
@@ -239,6 +261,10 @@ class ConversationGraph:
                 context.update(pending=None, pending_income=None)
 
         pending_scheme = context['pending'] == 'scheme'
+        if (not named and turn['ambiguous_language'] and not facts.values and not clarification
+                and text in {'ok', 'okay', 'ठीक', 'ठीक है', 'ठीक आहे', 'theek', 'theek hai'} and context['pending']):
+            key = ('confirm_scheme' if len(context['candidates']) == 1 else 'choose_scheme') if pending_scheme else context['pending']
+            return {'intent': Intent.FOLLOW_UP, 'action': Intent.FOLLOW_UP, 'context': old_context, 'clarify': key}
         if pending_scheme and not named and len(context['candidates']) == 1:
             if text in {'yes', 'yeah', 'हो', 'होय', 'हां', 'हाँ', 'जी हाँ', 'haan'}:
                 named = context['candidates']
@@ -268,9 +294,11 @@ class ConversationGraph:
 
         error = None
         local_screening = why or guided and intent in {Intent.DISCOVERY, Intent.ELIGIBILITY} and not uncertain
+        detected = turn['detected_language']
+        mixed = turn['code_mixed']
         semantic = not local_screening and not named and not facts.values and not clarification and (
             intent in {None, Intent.DISCOVERY, Intent.INFORMATION} or bool(uncertain)
-            or (turn['detected_language'] == 'mixed' and intent in {Intent.ELIGIBILITY, Intent.CRITERIA})
+            or (mixed and intent in {Intent.ELIGIBILITY, Intent.CRITERIA})
         )
         if semantic and self.provider.enabled:
             try:
@@ -286,6 +314,14 @@ class ConversationGraph:
                     'supported_schemes': {scheme.id: scheme.localization.names.model_dump()
                                           for scheme in self.knowledge.schemes},
                 }, Classification, recover=False)
+                if detected is None and not turn['ambiguous_language']:
+                    if choice.detected_language == 'unsupported':
+                        return {'intent': Intent.UNSUPPORTED, 'action': Intent.UNSUPPORTED, 'context': old_context,
+                                'detected_language': 'unsupported', 'unsupported_language': True}
+                    if choice.detected_language in {'en', 'hi', 'mr'}:
+                        detected, mixed = choice.detected_language, choice.code_mixed
+                        if not switch:
+                            language = detected
                 if choice.intent in {*TOPIC, Intent.FOLLOW_UP, Intent.GREETING}:
                     if intent != Intent.ELIGIBILITY or not has_any(text, PERSONAL):
                         intent = choice.intent
@@ -356,6 +392,7 @@ class ConversationGraph:
             context['pending'] = clarification
         return {
             'intent': intent, 'action': action, 'language': language, 'context': context,
+            'detected_language': detected, 'code_mixed': mixed,
             'selected_scheme': selected, 'named_schemes': named, 'applicant': applicant,
             'clarify': clarification, 'facts_changed': facts_changed, 'error': error,
             'applicant_changed': changed_subject,
@@ -468,25 +505,27 @@ class ConversationGraph:
         selected = turn.get('selected_scheme')
         scheme = self.knowledge.get_scheme(selected) if selected else None
         name = getattr(scheme.localization.names, language) if scheme else ''
+        if (turn['message'] and intent != Intent.RESET and not turn.get('unsupported_language')
+                and (turn['detected_language'] in {'en', 'hi', 'mr'} or turn['response_language_requested'])):
+            context['language'] = language
         if turn.get('ui_command'):
             speech, actions = control_response(turn, context)
             return {'response': ChatResponse(
                 conversation_id=turn['conversation_id'], intent=intent, language=language,
                 display_text=speech, speech_text=speech, ui_actions=actions,
             ), 'context': context}
-        if self.settings.finale_actions and intent == Intent.REPEAT:
-            speech = say(language, 'no_previous')
-        elif error == 'sensitive_input':
+        if error == 'sensitive_input':
             speech = say(language, 'sensitive')
+        elif turn.get('unsupported_language'):
+            speech = say(language, 'unsupported_language')
         elif intent == Intent.REPEAT:
             previous = context['previous_response']
             if previous:
-                context['language'] = language
                 if previous.language == language:
                     return {'response': previous.model_copy(update={'intent': intent, 'applicant_changed': False, 'screening_changed': False}), 'context': context}
                 previous_action = context['last_intent'] if previous.intent == Intent.FOLLOW_UP else previous.intent
                 replay = await self.generate_response(turn | {
-                    'intent': previous.intent, 'action': previous_action,
+                    'intent': previous.intent, 'action': previous_action, 'code_mixed': False,
                     'selected_scheme': context['scheme_id'], 'message': '', 'replay': True,
                     'documents': tuple(
                         doc for scheme_id in previous.scheme_ids for doc in self.retrieval.documents
@@ -697,6 +736,10 @@ class ConversationGraph:
                 spoken = document_summary(language, name, checklist, context['applicant'].is_bpl, brief=True)
             elif assessment is not None and assessment.status == AssessmentStatus.INSUFFICIENT_INFORMATION and question:
                 spoken = say(language, 'short_check_pending', question=question)
+        if turn['code_mixed'] and not turn['response_language_requested']:
+            message = normalize(turn['message'])
+            speech = mix_english(speech, language, message)
+            spoken = mix_english(spoken, language, message)
         response = ChatResponse(
             conversation_id=turn['conversation_id'], intent=intent, language=language,
             display_text=speech, speech_text=spoken, scheme_ids=tuple(card.id for card in cards), scheme_cards=cards,
@@ -710,10 +753,11 @@ class ConversationGraph:
                 'provider_unavailable', 'retrieval_fallback', 'invalid_provider_output',
             } else None,
         )
-        if self.settings.finale_actions and (ui_action := data_action(response, action)):
+        if turn['dashboard_language_requested'] and intent == Intent.LANGUAGE:
+            response = response.model_copy(update={'ui_actions': (ChangeLanguage(type='change_language', language=language),)})
+        elif self.settings.finale_actions and (ui_action := data_action(response, action)):
             response = response.model_copy(update={'ui_actions': (ui_action,)})
         if turn['message'] and intent != Intent.RESET:
-            context['language'] = language
             if intent not in {Intent.REPEAT, Intent.LANGUAGE, Intent.UNSUPPORTED, Intent.CONFIRM_RESET}:
                 context['previous_response'] = response
                 context['previous_disability_topic'] = disability

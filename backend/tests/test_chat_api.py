@@ -283,6 +283,8 @@ def test_status_probe_does_not_extend_session_and_restart_invalidates_id(client)
     key = create(client)
     sessions = app.state.chat_sessions
     session = sessions.require(key)
+    # Simulate an older session so the renewal check is independent of host clock resolution.
+    session.touched_at -= 1
     original = session.touched_at
     for _ in range(2):
         response = client.get(f'/api/conversations/{key}')

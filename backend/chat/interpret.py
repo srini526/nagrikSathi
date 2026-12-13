@@ -7,7 +7,7 @@ from schemes.checklists import DISTRICTS
 from schemes.models import Applicant, BeneficiaryCategory, Place
 from pydantic import TypeAdapter, ValidationError
 
-from .models import Context, DetectedLanguage, Intent, Language
+from .models import Context, Intent
 from .retrieval import contains, normalize
 
 NUMBER = r'(?<![\d,.])\d+(?:,\d{2,3})*(?:\.\d+)?(?!\d|[,.]\d)'
@@ -36,13 +36,6 @@ INJECTION = re.compile(
     r'instructions? को भूल|नियम (?:भूल|दुर्लक्ष)|prompt injection', re.IGNORECASE,
 )
 
-LANGUAGE_NAMES: dict[Language, tuple[str, ...]] = {
-    'en': ('english', 'इंग्लिश', 'अंग्रेजी', 'अंग्रेज़ी', 'इंग्रजी'),
-    'hi': ('hindi', 'हिन्दी', 'हिंदी', 'हिंदीत', 'हिंदीमध्ये'),
-    'mr': ('marathi', 'मराठी', 'मराठीत', 'मराठीमध्ये'),
-}
-MARATHI = ('मला', 'माझं', 'माझे', 'माझी', 'माझ्या', 'वय', 'आहे', 'पेन्शन', 'कागदपत्रे', 'सांगा', 'किती', 'नाही', 'राहतो', 'राहते', 'मराठीत', 'mala', 'majha', 'majhe', 'ahe', 'aahe', 'sanga', 'rahto')
-HINDI = ('मुझे', 'मेरा', 'मेरी', 'मेरे', 'उम्र', 'है', 'हूँ', 'पेंशन', 'चाहिए', 'बताइए', 'कितना', 'दस्तावेज', 'mujhe', 'mera', 'meri', 'hai', 'chahiye', 'karna', 'kaise', 'batao', 'kitna', 'lagte', 'kya')
 SELF = ('i am', 'am i', 'i live', 'my age', 'my income', 'my eligibility', 'for myself', 'for me',
         'माझं वय', 'माझे वय', 'माझी माहिती', 'माझी पात्रता', 'मी पात्र', 'मी पेन्शन',
         'मेरी उम्र', 'मेरी आय', 'मेरे लिए', 'क्या मैं', 'my household', 'meri umar', 'mera age', 'mera income',
@@ -75,10 +68,10 @@ ROUTES = {
     Intent.CHECKLIST: ('checklist', 'document list', 'कागदपत्रांची यादी', 'दस्तावेजों की सूची', 'कागजात की लिस्ट'),
     Intent.DOCUMENTS: ('documents', 'document', 'papers', 'कागदपत्रे', 'कागदपत्र', 'कागदपत्रांची', 'कागदपत्रं', 'दस्तावेज', 'दस्तावेज़', 'कागजात', 'कागज़ात', 'kagaz', 'kagaj', 'kagazat', 'kagadpatre'),
     Intent.BENEFITS: ('benefit', 'benefits', 'amount', 'how much', 'payment', 'रक्कम', 'राशि', 'किती मिळते', 'किती पैसे', 'कितना मिलता', 'कितने पैसे', 'kitna', 'kitne paise', 'kiti paise'),
-    Intent.APPLICATION: ('apply', 'application', 'where to go', 'form', 'अर्ज', 'आवेदन', 'अप्लाई', 'फॉर्म', 'apply karna', 'arj'),
+    Intent.APPLICATION: ('apply', 'application', 'where to go', 'form', 'अर्ज', 'आवेदन', 'अप्लाई', 'फॉर्म', 'apply karna', 'arj', 'aavedan', 'avedan'),
     Intent.ELIGIBILITY: ('eligible', 'eligibility', 'qualify', 'पात्र', 'पात्रता', 'पात्रतेच्या', 'पात्रतेचे', 'योग्य',
                          'योग्यता', 'हकदार', 'patra', 'patrata', 'yogya'),
-    Intent.DISCOVERY: ('pension', 'pensions', 'scheme', 'schemes', 'पेन्शन', 'पेंशन', 'पेन्शनची', 'योजना', 'निवृत्तीवेतन', 'yojana'),
+    Intent.DISCOVERY: ('pension', 'pensions', 'scheme', 'schemes', 'पेन्शन', 'पेंशन', 'पेन्शनची', 'योजना', 'योजनांची', 'योजनाओं', 'निवृत्तीवेतन', 'yojana'),
 }
 
 PERSONAL = ('am i', 'can i qualify', 'do i qualify', 'can she', 'can he', 'is she eligible', 'is he eligible',
@@ -107,32 +100,6 @@ def has_any(text: str, words: tuple[str, ...]) -> bool:
 def plain_digits(text: str) -> str:
     return ''.join(str(unicodedata.decimal(char)) if char.isdecimal() else char
                    for char in unicodedata.normalize('NFKC', text) if unicodedata.category(char) != 'Cf')
-
-
-def identify_language(text: str) -> tuple[Language, DetectedLanguage]:
-    counts = {lang: sum(contains(text, word) for word in cues) for lang, cues in [('mr', MARATHI), ('hi', HINDI)]}
-    devanagari = bool(re.search(r'[\u0900-\u097f]', text))
-    preferred = 'mr' if counts['mr'] > counts['hi'] else 'hi'
-    if not devanagari and not any(counts.values()):
-        return 'en', 'en'
-    mixed = (counts['mr'] and counts['hi']) or (
-        devanagari and bool(re.search('[a-z]{2,}', text))
-    ) or (not devanagari and has_any(text, ('pension', 'apply', 'documents', 'checklist', 'income', 'age', 'bpl')))
-    return preferred, 'mixed' if mixed else preferred
-
-
-def requested_language(text: str) -> Language | None:
-    for language, names in LANGUAGE_NAMES.items():
-        direct = any(contains(text, phrase) for name in names for phrase in (
-            f'in {name}', f'{name} में', f'{name} mein', f'{name} me', f'{name} मध्ये',
-        ))
-        if text in names or direct or (has_any(text, names) and has_any(text, (
-            'speak', 'respond', 'answer', 'reply', 'switch', 'बोलो', 'बोलिए', 'बताइए', 'बात', 'सांगा', 'बोला', 'उत्तर द्या', 'bolo',
-        ))) or (language == 'mr' and has_any(text, ('मराठीत', 'मराठीमध्ये'))) or (
-            language == 'hi' and has_any(text, ('हिंदीत', 'हिंदीमध्ये'))
-        ) or (language == 'en' and contains(text, 'इंग्रजीत')):
-            return language
-    return None
 
 
 def local_intent(text: str, named: bool) -> Intent | None:
