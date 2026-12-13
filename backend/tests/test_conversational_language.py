@@ -157,6 +157,8 @@ def test_classifier_language_is_only_used_when_local_evidence_is_unclear(client,
     provider = app.state.chat_graph.provider
 
     async def structured(*_args, **_kwargs):
+        if _args[2] is not Classification:
+            raise ProviderError('Composition unavailable in this classification fixture')
         return Classification(intent=Intent.DISCOVERY, detected_language='mr', reply_language='hi')
 
     monkeypatch.setattr(provider, 'base_url', 'https://fixture.invalid')

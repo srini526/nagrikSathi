@@ -6,7 +6,7 @@ import httpx
 import pytest
 
 from chat.graph import ConversationGraph, new_context
-from chat.models import ChatRequest, Classification, Composition
+from chat.models import ChatRequest, Classification
 from chat.providers import InvalidProviderOutput, ProviderError, Settings, WorkersAI, WorkersEmbeddings
 from chat.retrieval import SchemeRetriever
 from schemes.knowledge import load_knowledge_base
@@ -166,14 +166,74 @@ def test_mocked_graph_terminates_and_model_cannot_invent_facts(tmp_path):
     asyncio.run(run())
 
 
-def test_successful_composition_references_approved_facts(tmp_path):
+@pytest.mark.parametrize('approve', [True, False])
+def test_composition_uses_current_turn_and_keeps_deterministic_evidence(tmp_path, approve):
     async def run():
-        async with httpx.AsyncClient(transport=httpx.MockTransport(lambda _: completion({'facts': ['answer', 'route']}))) as client:
-            provider = WorkersAI(settings(tmp_path), client)
-            result = await provider.structured('Compose from fact IDs', {}, Composition)
-            assert result.facts == ('answer', 'route')
+        calls = []
+        wording = {'display_text': 'Take the prescribed form to the Talathi office.',
+                   'speech_text': 'Ask at the Talathi office for the form.'}
+
+        def handle(request):
+            data = json.loads(json.loads(request.content)['messages'][1]['content'])
+            calls.append(data)
+            if 'proposed_reply' in data:
+                assert data['proposed_reply'] == wording and 'recent_history' not in data
+                return completion({'approved': approve})
+            assert data['current_question_or_answer'] == 'Where do I submit it?'
+            assert data['confirmed_applicant_facts'] == {'age': 69}
+            assert data['recent_history'][-1]['user'] == 'My age is [number]'
+            assert 'submit it at a Tehsil, Talathi or Gram Panchayat office' in data['grounding']['reviewed_guidance'][0]
+            assert not data['grounding']['verified_scheme_information']
+            assert data['grounding']['deterministic_assessments'][0]['status'] == 'insufficient_information'
+            return completion(wording)
+
+        knowledge = load_knowledge_base()
+        config = settings(tmp_path, finale_actions=True)
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handle)) as client:
+            provider = WorkersAI(config, client)
+            graph = ConversationGraph(knowledge, SchemeRetriever(knowledge, config, WorkersEmbeddings(provider)), provider, config)
+
+            async def turn(message, context):
+                return await graph.turn(ChatRequest(conversation_id='A' * 32, message=message), context)
+
+            enabled_url = provider.base_url
+            provider.base_url = None
+            context, _ = await turn('Am I eligible for IGNOAPS?', new_context())
+            context, _ = await turn('My age is 69', context)
+            _, fallback = await turn('Where do I submit it?', context)
+            provider.base_url = enabled_url
+            _, result = await turn('Where do I submit it?', context)
+            assert len(calls) == 2
+            for field in ('intent', 'active_scheme_id', 'application_steps', 'sources', 'ui_actions'):
+                assert getattr(result, field) == getattr(fallback, field)
+            assert result.display_text == (wording['display_text'] if approve else fallback.display_text)
+            assert result.speech_text == (wording['speech_text'] if approve else fallback.speech_text)
+            assert result.status == ('ok' if approve else 'degraded')
+            assert result.provider_failed is (None if approve else True)
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize('proposed', [
+    'You will get 99,999 rupees per month.', 'Visit https://example.invalid.',
+    'What is your age?', 'आपको 1500 रुपये मिलेंगे।',
+])
+def test_composition_rejects_unsupported_numbers_links_questions_and_wrong_language(proposed):
+    from chat.models import Composition
+    from chat.wording import valid_composition
+
+    reply = Composition(display_text=proposed, speech_text=proposed)
+    assert not valid_composition(reply, 'en', 'The standard combined payment is 1500 rupees per month.')
+
+
+def test_form_submission_rejects_contact_only_office():
+    from chat.models import Composition
+    from chat.wording import valid_composition
+
+    proposed = 'Submit the form at the Collector’s Special Assistance branch.'
+    reply = Composition(display_text=proposed, speech_text=proposed)
+    assert not valid_composition(reply, 'en', 'Submit the form at a Tehsil, Talathi or Gram Panchayat office.',
+                                 submission_only=True)
 
 
 def test_workers_ai_timeout_does_not_repeat_a_paid_request(tmp_path):

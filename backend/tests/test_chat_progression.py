@@ -131,6 +131,10 @@ def test_model_gets_context_without_authority_over_facts_or_language(client, mon
     calls = []
 
     async def interpret(instructions, data, schema, **kwargs):
+        if schema is not Classification:
+            from chat.providers import ProviderError
+
+            raise ProviderError('Composition unavailable in this classification fixture')
         calls.append(data)
         assert schema is Classification
         assert data['active_scheme'] == 'ignoaps' and data['previous_goal'] == 'eligibility_assessment'

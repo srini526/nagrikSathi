@@ -65,24 +65,31 @@ def test_cached_audio_reports_hit_and_checks_voice_settings(client, monkeypatch)
     assert calls == [('en', 'priya'), ('en', 'ratan'), ('en', 'ratan')]
 
 
-def test_known_wording_skips_model_but_a_semantic_follow_up_uses_it(client, monkeypatch):
+def test_known_wording_and_semantic_follow_up_both_use_reviewed_composition(client, monkeypatch):
     provider = app.state.chat_graph.provider
     calls = []
-    from chat.models import Classification, Composition, Intent
+    from chat.models import Classification, Composition, CompositionReview, Intent
 
     async def structured(prompt, data, schema, **kwargs):
         calls.append(schema)
         if schema is Classification:
             return Classification(intent=Intent.APPLICATION, continuity='continue')
-        return Composition(facts=tuple(data['required']))
+        if schema is CompositionReview:
+            return CompositionReview(approved=True)
+        text = ('तलाठी कार्यालयात अर्ज मागा.' if data['reply_language'] == 'mr'
+                else 'It is an old-age pension for eligible applicants.')
+        return Composition(display_text=text, speech_text=text)
 
     monkeypatch.setattr(provider, 'base_url', 'https://fixture.invalid')
     monkeypatch.setattr(provider, 'structured', structured)
     app.state.settings.finale_short_speech = True
     session, reply = chat(client, 'What is IGNOAPS?')
-    assert reply.json()['benefits'] and calls == []
+    assert reply.json()['benefits'] and calls == [Composition, CompositionReview]
+    assert 'composed;dur=' in reply.headers['server-timing']
     _, follow_up = chat(client, 'काही guidance द्याल?', session)
-    assert follow_up.json()['application_steps'] and calls == [Classification]
+    assert follow_up.json()['application_steps']
+    assert calls == [Composition, CompositionReview, Classification, Composition, CompositionReview]
+    assert 'composed;dur=' in follow_up.headers['server-timing']
 
 
 def test_new_applicant_invalidates_same_spoken_text(client):

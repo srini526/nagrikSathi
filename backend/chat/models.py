@@ -193,7 +193,12 @@ class Classification(Contract):
 
 
 class Composition(Contract):
-    facts: tuple[Literal['answer', 'route', 'exception', 'next_step'], ...] = Field(min_length=1, max_length=4)
+    display_text: str = Field(min_length=1, max_length=650)
+    speech_text: str = Field(min_length=1, max_length=420, pattern=r'^[^\[\]`*_#<>\r\n]+$')
+
+
+class CompositionReview(Contract):
+    approved: bool = Field(strict=True)
 
 
 class Exchange(TypedDict):
@@ -250,7 +255,6 @@ class Turn(TypedDict, total=False):
     response: ChatResponse
     error: Literal['sensitive_input', 'provider_unavailable', 'retrieval_fallback', 'invalid_provider_output'] | None
     clarify: str | None
-    semantic_called: bool
     facts_changed: bool
     applicant_changed: bool
     screening_changed: bool

@@ -66,9 +66,9 @@ ROUTES = {
     Intent.REPEAT: ('repeat', 'say again', 'फिर से बताओ', 'फिर से सुनाओ', 'दोबारा', 'पुन्हा सांगा', 'परत सांगा',
                     'पुन्हा ऐकवा', 'उत्तर पुन्हा', 'dobara'),
     Intent.CHECKLIST: ('checklist', 'document list', 'कागदपत्रांची यादी', 'दस्तावेजों की सूची', 'कागजात की लिस्ट'),
-    Intent.DOCUMENTS: ('documents', 'document', 'papers', 'कागदपत्रे', 'कागदपत्र', 'कागदपत्रांची', 'कागदपत्रं', 'दस्तावेज', 'दस्तावेज़', 'कागजात', 'कागज़ात', 'kagaz', 'kagaj', 'kagazat', 'kagadpatre'),
-    Intent.BENEFITS: ('benefit', 'benefits', 'amount', 'how much', 'payment', 'रक्कम', 'राशि', 'किती मिळते', 'किती पैसे', 'कितना मिलता', 'कितने पैसे', 'kitna', 'kitne paise', 'kiti paise'),
-    Intent.APPLICATION: ('apply', 'application', 'where to go', 'form', 'अर्ज', 'आवेदन', 'अप्लाई', 'फॉर्म', 'apply karna', 'arj', 'aavedan', 'avedan'),
+    Intent.DOCUMENTS: ('documents', 'document', 'papers', 'income certificate', 'age proof', 'कागदपत्रे', 'कागदपत्र', 'कागदपत्रांची', 'कागदपत्रं', 'दस्तावेज', 'दस्तावेज़', 'कागजात', 'कागज़ात', 'kagaz', 'kagaj', 'kagazat', 'kagadpatre'),
+    Intent.BENEFITS: ('benefit', 'benefits', 'amount', 'how much', 'payment', 'what does it pay', 'what do they pay', 'रक्कम', 'राशि', 'किती मिळते', 'किती पैसे', 'कितना मिलता', 'कितने पैसे', 'kitna', 'kitne paise', 'kiti paise'),
+    Intent.APPLICATION: ('apply', 'application', 'where to go', 'where do i submit', 'where should i submit', 'form', 'अर्ज', 'आवेदन', 'अप्लाई', 'फॉर्म', 'apply karna', 'arj', 'aavedan', 'avedan'),
     Intent.ELIGIBILITY: ('eligible', 'eligibility', 'qualify', 'पात्र', 'पात्रता', 'पात्रतेच्या', 'पात्रतेचे', 'योग्य',
                          'योग्यता', 'हकदार', 'patra', 'patrata', 'yogya'),
     Intent.DISCOVERY: ('pension', 'pensions', 'scheme', 'schemes', 'पेन्शन', 'पेंशन', 'पेन्शनची', 'योजना', 'योजनांची', 'योजनाओं', 'निवृत्तीवेतन', 'yojana'),
@@ -79,6 +79,10 @@ PERSONAL = ('am i', 'can i qualify', 'do i qualify', 'can she', 'can he', 'is sh
             'पात्र ठरेन', 'मेरी पात्रता', 'क्या मैं', 'मेरे लिए', 'mere liye', 'eligible hun', 'eligible hoon')
 CRITERIA = ('criteria', 'requirements', 'conditions', 'rules', 'अटी', 'निकष', 'शर्तें', 'शर्त', 'मानदंड',
             'who qualifies', 'who is eligible', 'कोण पात्र', 'कौन पात्र', 'कौन योग्य')
+PUBLISHED_THRESHOLDS = (
+    'minimum age', 'age limit', 'income limit', 'income threshold', 'income requirement', 'how much income',
+    'किमान वय', 'वयोमर्यादा', 'उत्पन्न मर्यादा', 'उत्पन्नाची मर्यादा', 'न्यूनतम उम्र', 'न्यूनतम आयु', 'आय सीमा',
+)
 NEW_SEARCH = ('find other schemes', 'another scheme', 'new search', 'start a new search', 'other schemes',
               'which pension', 'which schemes', 'कोणती पेन्शन', 'कौन सी पेंशन', 'kaunsi pension',
               'which pension schemes', 'find pension schemes', 'दुसरी योजना', 'इतर योजना', 'नवी योजना शोधा',
@@ -105,6 +109,8 @@ def plain_digits(text: str) -> str:
 def local_intent(text: str, named: bool) -> Intent | None:
     if has_any(text, ('compare', 'comparison', 'difference between', 'तुलना', 'फरक', 'अंतर', 'फर्क')):
         return Intent.COMPARE
+    if has_any(text, PUBLISHED_THRESHOLDS) and not has_any(text, (*PERSONAL, *ROUTES[Intent.REPEAT])):
+        return Intent.CRITERIA
     for intent, terms in ROUTES.items():
         if has_any(text, terms):
             if intent == Intent.RESET and not any(

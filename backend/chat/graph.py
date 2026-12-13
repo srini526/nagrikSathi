@@ -1,3 +1,4 @@
+import json
 import re
 from typing import Literal
 
@@ -16,11 +17,11 @@ from .interpret import (
     local_intent, parse_facts, plain_digits,
 )
 from .language import detect_input, mix_english, response_request, without_language_suffix
-from .models import ChangeLanguage, ApplicantProgress, SelectedScheme, ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
+from .models import ChangeLanguage, ApplicantProgress, SelectedScheme, ChatRequest, ChatResponse, Classification, Composition, CompositionReview, Context, Intent, SchemeCard, Turn
 from .providers import InvalidProviderOutput, ProviderError, Settings, WorkersAI
 from .retrieval import SchemeRetriever, normalize
 from .timing import time_stage
-from .wording import assessment_summary, benefit_summary, criteria_parts, document_summary, say
+from .wording import COMPOSE, REVIEW, append_question, assessment_summary, benefit_summary, criteria_parts, document_summary, say, valid_composition
 
 TOPIC = {
     Intent.DISCOVERY: 'eligibility', Intent.INFORMATION: 'eligibility',
@@ -357,8 +358,6 @@ class ConversationGraph:
                 intent = Intent.DISCOVERY
         if not named and not facts.values and not uncertain and context['pending'] and has_any(text, UNCERTAIN):
             intent = Intent.FOLLOW_UP if context['scheme_id'] else Intent.ELIGIBILITY
-        if intent is None and context['scheme_id'] and has_any(text, ('what does it pay', 'what do they pay')):
-            intent = Intent.BENEFITS
         intent = intent or (Intent.INFORMATION if uncertain else Intent.UNSUPPORTED)
         action = intent
         if intent == Intent.FOLLOW_UP:
@@ -398,7 +397,6 @@ class ConversationGraph:
             'applicant_changed': changed_subject,
             'screening_changed': (guided or actions or self.settings.finale_explanations) and bool(facts_changed or clarification),
             'uncertain_schemes': uncertain, 'details_requested': bool(why) or has_any(text, DETAIL),
-            'semantic_called': semantic and self.provider.enabled,
         }
 
     @staticmethod
@@ -489,6 +487,7 @@ class ConversationGraph:
         checklist = turn.get('checklist')
         benefits = ()
         steps = ()
+        submission_steps = ()
         disability = False
         covered_criteria = False
         extras = {}
@@ -627,8 +626,14 @@ class ConversationGraph:
         elif checklist is not None:
             speech = document_summary(language, name, checklist, context['applicant'].is_bpl)
         elif action == Intent.APPLICATION and scheme is not None:
-            speech = say(language, 'application', name=name)
             steps = scheme.application_steps
+            if has_any(normalize(turn['message']), (
+                'where do i submit', 'where should i submit', 'where to submit', 'अर्ज कुठे करायचा',
+                'अर्ज कुठे द्यायचा', 'आवेदन कहाँ करें', 'आवेदन कहां करें', 'आवेदन कहाँ जमा करें',
+            )):
+                # Contact offices and verified submission locations are listed separately in the catalog.
+                submission_steps = tuple(step.text for step in steps if 'submit' in step.text.casefold())
+            speech = say(language, 'application_submit' if submission_steps else 'application', name=name)
         elif action == Intent.BENEFITS and scheme is not None:
             benefits = scheme.benefits
             disability = (
@@ -677,38 +682,12 @@ class ConversationGraph:
         order = tuple(facts) if turn.get('details_requested') or action in {Intent.INFORMATION, Intent.CRITERIA} else required
         if action == Intent.ELIGIBILITY and 'next_step' in facts:
             order = ('answer', 'next_step')
-        if action == Intent.BENEFITS and turn.get('semantic_called'):
-            facts['next_step'] = say(language, 'more_details')
-        known_wording = (self.settings.finale_short_speech and scheme is not None
-                         and not turn.get('semantic_called') and action in {Intent.INFORMATION, Intent.CRITERIA})
-        if (not known_wording and len(facts) > 1 and not (assessment and assessment.criteria) and not question and not error and self.provider.enabled and not turn.get('replay')
-                and (action in {Intent.INFORMATION, Intent.CRITERIA} or turn.get('semantic_called') or turn.get('details_requested'))):
-            try:
-                wording = await self.provider.structured(
-                    'Compose a short spoken reply by selecting and ordering verified fact IDs. '
-                    'Start with answer. Include all required IDs and use each ID once. '
-                    'Include exception when present and use next_step last if helpful. '
-                    'Return only fact IDs. The wording of a selected fact is fixed.',
-                    {'intent': action, 'language': language, 'facts': facts, 'required': required,
-                     'details_requested': turn.get('details_requested', False)},
-                    Composition, recover=False,
-                )
-                proposed = wording.facts
-                if (proposed[0] != 'answer' or len(set(proposed)) != len(proposed)
-                        or not set(required) <= set(proposed) <= facts.keys()
-                        or ('next_step' in proposed and proposed[-1] != 'next_step')):
-                    raise InvalidProviderOutput('Composition references are invalid')
-                order = proposed
-            except InvalidProviderOutput:
-                error = 'invalid_provider_output'
-            except ProviderError:
-                error = 'provider_unavailable'
         speech = ' '.join(facts[key] for key in order)
         if question:
             same_question = context['last_question'] == context['pending']
             context['repeated_question'] = context['repeated_question'] + 1 if same_question else 0
             context['last_question'] = context['pending']
-            if context['repeated_question'] and same_question:
+            if context['repeated_question'] and same_question and not turn.get('facts_changed'):
                 speech = f'{say(language, "clarification_retry")} {speech}'
         elif action in TOPIC:
             context.update(last_question=None, repeated_question=0)
@@ -725,10 +704,6 @@ class ConversationGraph:
             if result:
                 source_ids.update(source.id for source in result.sources)
         source_ids.update(source_id for item in (*benefits, *steps) for source_id in item.source_ids)
-        if action in TOPIC and not self.provider.enabled:
-            error = error or 'provider_unavailable'
-        status = ('rejected' if error == 'sensitive_input' else
-                  'degraded' if error else 'unsupported' if intent == Intent.UNSUPPORTED else 'ok')
         spoken = speech
         if (self.settings.finale_short_speech and not turn.get('details_requested') and not turn.get('clarify')
                 and not has_any(normalize(turn['message']), ('all documents', 'सर्व कागदपत्रे', 'सभी दस्तावेज'))):
@@ -740,6 +715,42 @@ class ConversationGraph:
             message = normalize(turn['message'])
             speech = mix_english(speech, language, message)
             spoken = mix_english(spoken, language, message)
+        if (self.provider.enabled and error in {None, 'retrieval_fallback'} and not turn.get('replay')
+                and turn.get('clarify') != 'applicant'
+                and action in TOPIC and (cards or question)):
+            grounding = {
+                'scheme_names': {card.id: card.name for card in cards},
+                'verified_scheme_information': {
+                    doc.id: doc.page_content.split('\n', 2)[-1] for doc in turn.get('documents', ())
+                    if not checklist and not submission_steps
+                },
+                'deterministic_assessments': [
+                    result.model_dump(mode='json', exclude={'sources', 'related_schemes', 'suggested_next_question'})
+                    for result in (context['last_assessment'] if scheme else None, *candidate_assessments) if result
+                ],
+                'benefits': [item.model_dump(mode='json', exclude={'source_ids'}) for item in benefits],
+                'document_checklist': checklist.model_dump(mode='json', include={
+                    'required_documents', 'suggested_documents', 'limitations', 'disclaimer',
+                }) if checklist else None,
+                'reviewed_guidance': list(submission_steps) or [facts[key] for key in order],
+            }
+            confirmed = context['applicant'].model_dump(mode='json', exclude_none=True)
+            if 'annual_income_inr' in confirmed:
+                confirmed['annual_income_inr'] = 'confirmed'
+            try:
+                composed = await self.compose_reply(turn, grounding, confirmed, question,
+                                                    submission_only=bool(submission_steps))
+                with time_stage('composed'):
+                    speech = append_question(composed.display_text, question)
+                    spoken = append_question(composed.speech_text, question)
+            except InvalidProviderOutput:
+                error = 'invalid_provider_output'
+            except ProviderError:
+                error = 'provider_unavailable'
+        if action in TOPIC and not self.provider.enabled:
+            error = error or 'provider_unavailable'
+        status = ('rejected' if error == 'sensitive_input' else
+                  'degraded' if error else 'unsupported' if intent == Intent.UNSUPPORTED else 'ok')
         response = ChatResponse(
             conversation_id=turn['conversation_id'], intent=intent, language=language,
             display_text=speech, speech_text=spoken, scheme_ids=tuple(card.id for card in cards), scheme_cards=cards,
@@ -777,6 +788,33 @@ class ConversationGraph:
                     remaining -= size
                 context['history'] = tuple(reversed(history))
         return {'response': response, 'context': context, 'error': error}
+
+    async def compose_reply(self, turn: Turn, grounding: dict, confirmed: dict, question: str | None, *,
+                            submission_only: bool) -> Composition:
+        context = turn['context']
+        language = turn['language']
+        data = {'reply_language': language, 'intent': turn['action'], 'grounding': grounding,
+                'pending_question_appended_by_app': question}
+        instructions = COMPOSE
+        if question:
+            instructions += (' A server question is pending. Write a single sentence in each field. '
+                             'Use a brief statement of progress or context without requesting any information.')
+        reply = await self.provider.structured(instructions, data | {
+            'current_question_or_answer': self.mask_numbers(turn['message']),
+            'recent_history': context['history'][-2:],
+            'applicant_subject': context['subject'], 'confirmed_applicant_facts': confirmed,
+            'applicant_facts_changed': turn.get('facts_changed', False),
+            'code_mixed': turn['code_mixed'],
+        }, Composition, recover=False)
+        if not valid_composition(reply, language, json.dumps(grounding, ensure_ascii=False),
+                                 submission_only=submission_only):
+            raise InvalidProviderOutput('Composed wording failed local validation')
+        review = await self.provider.structured(REVIEW, data | {
+            'proposed_reply': reply.model_dump(),
+        }, CompositionReview, recover=False, max_tokens=384)
+        if not review.approved:
+            raise InvalidProviderOutput('Composed wording failed grounding review')
+        return reply
 
     def validate_response(self, turn: Turn) -> dict:
         response = ChatResponse.model_validate(turn['response'].model_dump())
