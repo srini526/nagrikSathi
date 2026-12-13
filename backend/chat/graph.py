@@ -15,7 +15,7 @@ from .interpret import (
     DETAIL, INJECTION, NEW_SEARCH, PERSONAL, SENSITIVE, UNCERTAIN, Facts, applicant_with_facts, has_any, identify_language,
     local_intent, parse_facts, plain_digits, requested_language,
 )
-from .models import ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
+from .models import ApplicantProgress, SelectedScheme, ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
 from .providers import InvalidProviderOutput, ProviderError, Settings, WorkersAI
 from .retrieval import SchemeRetriever, normalize
 from .timing import time_stage
@@ -108,7 +108,26 @@ class ConversationGraph:
                 'conversation_id': request.conversation_id, 'message': request.message,
                 'requested_language': request.language, 'confirm_reset': request.confirm_reset, 'context': context,
             }, config={'recursion_limit': 10})
-        return result['context'], result['response']
+        current, response = result['context'], result['response']
+        if self.settings.finale_actions:
+            progress = ApplicantProgress()
+            if current['pending'] != 'applicant':
+                confirmed = tuple(current['applicant'].model_dump(exclude_none=True))
+                pending = current['pending']
+                scheme = self.knowledge.get_scheme(current['scheme_id']) if current['scheme_id'] and pending != 'scheme' else None
+                assessment = current['last_assessment']
+                if scheme and assessment and assessment.scheme_id == scheme.id:
+                    missing = assessment.missing_information
+                elif pending in Applicant.model_fields:
+                    missing = (pending,)
+                else:
+                    missing = ()
+                progress = ApplicantProgress(confirmed_fields=confirmed,
+                    missing_fields=tuple(field for field in missing if field not in confirmed),
+                    scheme=SelectedScheme(id=scheme.id, name=getattr(scheme.localization.names, response.language)) if scheme else None,
+                )
+            response = response.model_copy(update={'applicant_progress': progress})
+        return current, response
 
     def validate_input(self, turn: Turn) -> dict:
         message = plain_digits(turn['message'])

@@ -63,7 +63,14 @@ export type UiAction =
   | { type: 'open_applicant_summary'; confirmed_fields: ApplicantField[] }
   | { type: 'change_language'; language: Language }
 
+export type ApplicantProgress = {
+  confirmed_fields: ApplicantField[]
+  missing_fields: ApplicantField[]
+  scheme: { id: string; name: string } | null
+}
+
 export type ChatReply = {
+  applicant_progress?: ApplicantProgress
   ui_actions?: UiAction[]
   provider_failed?: true
   active_scheme_id?: string | null

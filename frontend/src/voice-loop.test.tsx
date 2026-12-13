@@ -483,3 +483,53 @@ it('keeps display immediate, accounts for human review once, and plays the same 
   expect(duration('cache-browser')).toBe(0)
   expect(duration('tts-generation')).toBeUndefined()
 })
+
+
+it.each([
+  ['en', 'English', 'Confirmed', 'Applicant', 'Speaking…'],
+  ['mr', 'मराठी', 'पुष्टी झाली', 'अर्जदाराच्या', 'बोलत आहे…'],
+  ['hi', 'हिन्दी', 'पुष्टि हो गई', 'आवेदक', 'बोल रहे हैं…'],
+] as const)('renders the refined %s voice state and scoped progress', async (language, name, confirmed, applicant, speaking) => {
+  vi.stubEnv('VITE_FINALE_VOICE_UI', 'true')
+  let changed = false
+  override.chat = () => Response.json({
+    conversation_id: 'session', intent: 'eligibility_assessment', language,
+    display_text: 'Verified pension reply.', status: 'ok', active_scheme_id: 'ignoaps',
+    eligibility: null, scheme_cards: [], benefits: [], application_steps: [], sources: [],
+    applicant_progress: {
+      confirmed_fields: changed ? [] : ['age'], missing_fields: ['is_bpl'],
+      scheme: { id: 'ignoaps', name: 'IGNOAPS' },
+    },
+  }, { headers: { 'X-Voice-Response-Id': 'reply-test' } })
+  await start()
+  expect(host.querySelector('.voice-ui.voice-mode')).not.toBeNull()
+  expect(host.querySelector('#voice-activity')?.textContent).toContain('Listening')
+  await advance(550)
+  rms = 0.04
+  await advance(300)
+  expect(Number(host.querySelector<HTMLElement>('.mic-frame')?.style.getPropertyValue('--voice-level'))).toBeGreaterThan(0)
+  rms = 0.004
+  await advance(1250)
+  await send()
+  expect(host.querySelector('#voice-activity')?.textContent).toContain(speaking)
+  expect(host.querySelector('.audio-level')).toBeNull()
+  expect(host.querySelector('.voice-language')?.textContent).toBe(name)
+  expect(host.querySelector('.selected-scheme')?.textContent).toContain('IGNOAPS')
+  expect(host.querySelector('.applicant-progress summary')?.textContent).toContain(applicant)
+  expect(host.querySelector('.applicant-progress h3')?.textContent).toBe(confirmed)
+  expect(host.querySelectorAll('.quick-action-grid button')).toHaveLength(5)
+  expect(button('.quick-action-grid button').disabled).toBe(true)
+  await click('.loop-end')
+  changed = true
+  await click('.quick-action-grid button')
+  expect(calls.filter((stage) => stage === 'chat')).toHaveLength(2)
+  expect(host.querySelector('.applicant-progress')?.textContent).not.toContain(confirmed)
+})
+
+it('keeps the focused F4 layout when the UI flag is disabled', async () => {
+  vi.stubEnv('VITE_FINALE_VOICE_UI', 'false')
+  await start()
+  expect(host.querySelector('.voice-mode')).not.toBeNull()
+  expect(host.querySelector('.voice-aura')).toBeNull()
+  expect(button('.mic-button').disabled).toBe(false)
+})

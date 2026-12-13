@@ -146,13 +146,16 @@ function ExplainedResult({ assessment, t, language, compact = false }: { compact
   </>
 }
 
-function Eligibility({ assessment, t, language, expanded }: { assessment: Assessment; t: Translate; language: Language; expanded?: boolean }) {
+function Eligibility({ assessment, t, language, expanded, refined }: {
+  assessment: Assessment; t: Translate; language: Language; expanded?: boolean; refined?: boolean
+}) {
   const Icon = statusIcon[assessment.status]
   return (
     <div className="assessment">
       <h4>{t('assessment')}</h4>
       <p className="eligibility-status" data-status={assessment.status}><Icon aria-hidden="true" />{assessmentLabel(assessment.status, language)}</p>
       {assessment.criteria?.length ? <ExplainedResult compact={expanded} {...{ assessment, t, language }} /> : <>
+        {refined && <p className="muted decision-note">{t('officialDecision')}</p>}
         {assessment.missing_information.length > 0 && <>
           <h4>{t('missing')}</h4>
           <ul className="evidence-list">{assessment.missing_information.map((field) => <li key={field}>{fieldLabel(field, language)}</li>)}</ul>
@@ -169,14 +172,15 @@ function Eligibility({ assessment, t, language, expanded }: { assessment: Assess
   )
 }
 
-function Scheme({ card, reply, t, language, apiUrl, onChoose, action }: {
+function Scheme({ card, reply, t, language, apiUrl, onChoose, action, refined }: {
   onChoose?: (message: string) => void
-  card: SchemeCard; reply: ChatReply; t: Translate; language: Language; apiUrl?: string; action?: UiAction
+  card: SchemeCard; reply: ChatReply; t: Translate; language: Language; apiUrl?: string; action?: UiAction; refined?: boolean
 }) {
   const [details, setDetails] = useState<SchemeDetails | 'loading' | 'failed'>()
   const multiple = reply.scheme_cards.length > 1
   const assessment = reply.eligibility?.scheme_id === card.id ? reply.eligibility
     : reply.candidate_assessments?.find((result) => result.scheme_id === card.id)
+  const StatusIcon = assessment && statusIcon[assessment.status]
   const count = new Intl.DateTimeFormat(locales[language], { dateStyle: 'medium', timeZone: 'UTC' })
   const fetched = details && typeof details !== 'string' ? details : undefined
 
@@ -197,10 +201,12 @@ function Scheme({ card, reply, t, language, apiUrl, onChoose, action }: {
   const benefits = !multiple && reply.benefits.length ? reply.benefits : fetched?.benefits ?? []
   const steps = !multiple && reply.application_steps.length ? reply.application_steps : fetched?.application_steps ?? []
   return (
-    <article className="scheme-card">
+    <article className="scheme-card" data-selected={refined && reply.active_scheme_id === card.id ? true : undefined}>
       <h3 lang={reply.language}>{card.name}</h3>
-      {assessment && !multiple && <Eligibility assessment={assessment} language={language} t={t} expanded={action?.type === 'open_assessment'} />}
+      {refined && reply.active_scheme_id === card.id && <p className="scheme-selection">{t('selectedScheme')}</p>}
+      {assessment && !multiple && <Eligibility assessment={assessment} language={language} t={t} refined={refined} expanded={!refined && action?.type === 'open_assessment'} />}
       {assessment && multiple && <p className="eligibility-status" data-status={assessment.status}>
+        {refined && StatusIcon && <StatusIcon aria-hidden="true" />}
         {assessmentLabel(assessment.status, language)}
       </p>}
       {assessment?.criteria?.length && multiple ? <Expand label={t('whyResult')} context={card.name}>
@@ -292,10 +298,10 @@ function DocumentChecklist({ checklist, name, nameLanguage, progress, onToggle, 
   )
 }
 
-export function SchemeInformation({ reply, t, language, apiUrl, progress, onToggle, onPrint, printActive, onChoose, action, compact = false }: {
+export function SchemeInformation({ reply, t, language, apiUrl, progress, onToggle, onPrint, printActive, onChoose, action, compact = false, refined }: {
   onChoose?: (message: string) => void
   reply: ChatReply; t: Translate; language: Language; apiUrl?: string; progress: ChecklistProgress;
-  onToggle: (key: string) => void; onPrint: () => void; printActive: boolean; compact?: boolean; action?: UiAction
+  onToggle: (key: string) => void; onPrint: () => void; printActive: boolean; compact?: boolean; action?: UiAction; refined?: boolean
 }) {
   if (action?.type === 'open_applicant_summary') return <section className="scheme-information"
     data-action-target tabIndex={-1} aria-label={t('applicantSummary')}>
@@ -313,7 +319,7 @@ export function SchemeInformation({ reply, t, language, apiUrl, progress, onTogg
         {...{ t, language, progress, onToggle, onPrint, printActive }} />}
       {reply.scheme_cards.length > 0 && (
         <section className="scheme-list" aria-label={t('schemes')}>
-          {reply.scheme_cards.map((card) => <Scheme key={card.id} {...{ card, reply, t, language, apiUrl, onChoose, action }} />)}
+          {reply.scheme_cards.map((card) => <Scheme key={card.id} {...{ card, reply, t, language, apiUrl, onChoose, action, refined }} />)}
         </section>
       )}
     </div>

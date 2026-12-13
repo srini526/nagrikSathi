@@ -1,12 +1,12 @@
 import { useEffect, useRef } from 'react'
-import { Check, CircleAlert, Headphones, Keyboard, LoaderCircle, Mic, RotateCcw, Send, Square } from 'lucide-react'
+import { Check, CircleAlert, Headphones, Keyboard, LoaderCircle, Mic, RotateCcw, Send, Square, Volume2 } from 'lucide-react'
 import { languageNames, locales, type Translate } from './language'
 import type { useConversation } from './use-conversation'
 
 type Chat = ReturnType<typeof useConversation>
 
-export function VoicePanel({ chat, t, onType, onRecord = chat.record, onStartLoop = chat.startLoop, focused = false }: {
-  chat: Chat; t: Translate; onType: () => void; onRecord?: () => void; onStartLoop?: () => void; focused?: boolean
+export function VoicePanel({ chat, t, onType, onRecord = chat.record, onStartLoop = chat.startLoop, focused = false, refined = false }: {
+  chat: Chat; t: Translate; onType: () => void; onRecord?: () => void; onStartLoop?: () => void; focused?: boolean; refined?: boolean
 }) {
   const { phase, voice, error } = chat
   const continuous = chat.loopStatus === 'active'
@@ -21,14 +21,14 @@ export function VoicePanel({ chat, t, onType, onRecord = chat.record, onStartLoo
       : voice === undefined ? t('speechChecking')
         : !available ? t(voice && !voice.synthesis_available ? 'speechUnavailable' : 'speechDown')
         : chat.consent ? t('idle') : t('consentFirst')
-    : t(phase)
+    : t(refined && phase === 'thinking' ? 'understanding' : refined && phase === 'speaking' ? 'speakingNow' : phase)
   const action = t(recording ? 'finish' : chat.transcriptionFailures >= 2 ? 'recordAgain' : 'start')
   const number = new Intl.NumberFormat(locales[chat.language])
 
   return (
     <section className="voice-panel" aria-label={t('voiceTitle')} data-phase={phase} data-loop-state={chat.loopEnabled ? chat.loopStatus : undefined}>
       <div className="voice-heading">
-        <h2>{t('voiceTitle')}</h2>
+        <h2>{t(refined && focused ? 'microphone' : 'voiceTitle')}</h2>
         <button className="quiet-button guide-button" type="button" onClick={chat.toggleGuide}
           disabled={continuous || phase !== 'idle' && !chat.guidePlaying}>
           {chat.guidePlaying ? <Square aria-hidden="true" /> : <Headphones aria-hidden="true" />}
@@ -37,21 +37,23 @@ export function VoicePanel({ chat, t, onType, onRecord = chat.record, onStartLoo
       </div>
       {(!focused || !chat.consent) && <p className="voice-intro">{t('voiceIntro')}</p>}
       <div className="voice-interaction">
-        <div className="mic-frame">
+        <div className="mic-frame" ref={refined ? chat.audioOrb : undefined}>
+          {refined && <span className="voice-aura" aria-hidden="true" />}
           <button className="mic-button" type="button" aria-label={action}
             aria-describedby={chat.backendReady ? 'voice-activity' : 'service-status'}
             disabled={!recording && (continuous || !ready || !available || !chat.consent)}
             onClick={onRecord}>
             {recording ? <Square aria-hidden="true" fill="currentColor" />
               : busy ? <LoaderCircle className="spinner" aria-hidden="true" />
-                : <Mic aria-hidden="true" />}
+                : refined && phase === 'speaking' ? <Volume2 aria-hidden="true" /> : <Mic aria-hidden="true" />}
           </button>
         </div>
         <div className="voice-feedback">
-          <p className="mic-action">{recording || ready ? action : t('voiceTitle')}</p>
+          {(!refined || phase === 'idle' && chat.consent && !continuous && !error) &&
+            <p className="mic-action">{recording || ready ? action : t('voiceTitle')}</p>}
           <p className="voice-activity" id="voice-activity" role="status" aria-atomic="true">
             {recording && <span className="recording-dot" aria-hidden="true" />}
-            {activity}
+            {activity ?? (refined && error ? t('turnError') : undefined)}
           </p>
           {recording && <p className="timer" aria-label={t('timer')}>
             {number.format(chat.elapsed)} / {number.format(voice?.max_audio_seconds ?? 0)} s
@@ -98,8 +100,8 @@ export function VoicePanel({ chat, t, onType, onRecord = chat.record, onStartLoo
       {chat.canRetryVoice && phase === 'idle' && (
         <button type="button" className="quiet-button" onClick={chat.retryVoiceStatus}>{t('retryVoice')}</button>
       )}
-      {!focused && <button type="button" className="quiet-button type-link" onClick={onType}>
-        <Keyboard aria-hidden="true" />{t('typeInstead')}
+      {(!focused || refined) && <button type="button" className="quiet-button type-link" onClick={onType}>
+        <Keyboard aria-hidden="true" />{t(focused ? 'openText' : 'typeInstead')}
       </button>}
     </section>
   )

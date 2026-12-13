@@ -39,6 +39,7 @@ services:
       context: ./frontend
       args:
         VITE_FINALE_VOICE_LOOP: ${VITE_FINALE_VOICE_LOOP:-false}
+        VITE_FINALE_VOICE_UI: ${VITE_FINALE_VOICE_UI:-false}
     depends_on:
       backend:
         condition: service_healthy

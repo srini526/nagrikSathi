@@ -1,6 +1,6 @@
 # NagrikSaathi 2.0 · Finale plan
 
-**F0 PASS · 11 December 2026 · Scaler × Wispr Flow finale on Sunday, 13 December.** The baseline is reproducible in the Linux runtime. One Windows test is timing-sensitive. F1 through F5 passed independently. F6–F9 remain proposals.
+**F0 PASS · 11 December 2026 · Scaler × Wispr Flow finale on Sunday, 13 December.** The baseline is reproducible in the Linux runtime. One Windows test is timing-sensitive. F1 through F6 passed independently. F7–F9 remain proposals.
 
 ## Baseline and verification
 
@@ -35,7 +35,7 @@ Totals use unrounded measurements. TTS was the longest stage in two turns. Three
 
 ## Proposed delivery order
 
-F1 and F2 have separate acceptance gates and commits. F3 and F4 passed in order. F5 and later milestones require separate approval. Timeboxes are planning caps in IST for the 13 December finale. Reserve the final three hours before the demonstration for F9 and rehearsal. If time runs short, drop stretch work before cutting verification.
+F1 and F2 have separate acceptance gates and commits. F3 through F6 passed in order. F7 and later milestones require separate approval. Timeboxes are planning caps in IST for the 13 December finale. Reserve the final three hours before the demonstration for F9 and rehearsal. If time runs short, drop stretch work before cutting verification.
 
 | Window | Priority and budget | Decision at cutoff |
 | --- | --- | --- |
@@ -149,3 +149,16 @@ The API median fell 55.4% in this order-dependent small sample. The two Marathi 
 The approved run made six Sarvam STT, six Sarvam TTS and two Workers AI classification requests. Sarvam usage was about ₹2.75 at pay-as-you-go rates for 853 spoken characters and 23.11 seconds of fixture audio. The Workers AI estimate stayed below US$0.01 under the request caps. Actual debits were unavailable. [Sarvam pricing](https://docs.sarvam.ai/api/getting-started/pricing) · [Workers AI model pricing](https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/)
 
 Roll back concise speech and deterministic known-scheme wording by setting `FINALE_SHORT_SPEECH=false` and restarting the API. Physical microphone, smartphone and human checks remain open. F6 is the next approved milestone.
+
+## F6 · Focused voice interface · PASS · 13 December 2026
+
+F5 was accepted separately at `420738eef953ec42bd9400c42791058402f1ed7a`. Set `VITE_FINALE_VOICE_UI=true` at frontend build time for the refined interface. It defaults off and rolls back independently. Enable F3 actions for the applicant overview and F4 for continuous voice.
+
+- The focused view shows a large microphone control, distinct listening and speaking states, the selected language and scheme, the latest reply and controls for interruption, replay, ending and switching to text. The level meter and orb react to captured microphone levels. The inactive and speaking states have no microphone animation. Transcript review and consent use the existing workflow.
+- The applicant overview contains field labels for confirmed and missing information. The snapshot follows the active applicant and scheme. Corrections and applicant changes refresh it. The five shortcuts use the validated F3 action flow. Scheme cards show a preliminary status, next step, expandable explanations and original official evidence.
+- The complete Linux and Windows backend suites each passed 210/210. The existing Windows timestamp test passed and remained untouched. The focused frontend run passed 54/54, and the full frontend suite passed 78/78. TypeScript and both Vite production builds passed.
+- Credential-free Compose passed with default flags. The Chrome smoke verified the three audio guides, three scheme cards and official evidence. With the finale flags enabled, Chrome passed all 12 combinations of Marathi, Hindi and English at 360, 390, 768 and 1366 px. The sampled views fit horizontally and had zero WCAG 2.0 or 2.1 A/AA axe violations. Checked keyboard focus, 48 px quick-action targets, reduced motion, all five quick actions, applicant switching and reset.
+- Two controlled Marathi browser runs used synthetic microphone inputs. The desktop run verified interruption and the mobile run verified listening after playback. Both confirmed transcripts, opened eligibility and checklists, stopped at End and replayed. F6 made zero paid provider calls. The local test containers and networks were removed.
+- [Desktop speaking screenshot](verification/f6/voice-desktop.png) and [mobile listening screenshot](verification/f6/voice-mobile.png) show the controlled browser runs. Physical microphones, real smartphones, human listening quality and manual screen-reader verification remain open.
+
+Set `VITE_FINALE_VOICE_UI=false` and rebuild the frontend to roll back F6. F5 speech rollback is independent. Both milestones are local to `finale-v2`. The submitted main branch and production release were preserved. Stop after F6 pending separate approval for F7.

@@ -104,6 +104,17 @@ class SchemeCard(Contract):
     eligibility_criteria: tuple[Evidence, ...]
 
 
+class SelectedScheme(Contract):
+    id: SchemeID
+    name: str
+
+
+class ApplicantProgress(Contract):
+    confirmed_fields: tuple[InputField, ...] = ()
+    missing_fields: tuple[InputField, ...] = ()
+    scheme: SelectedScheme | None = None
+
+
 class ChatResponse(Contract):
     conversation_id: ConversationID
     intent: Intent
@@ -125,6 +136,7 @@ class ChatResponse(Contract):
     needs_clarification: bool = False
     status: Literal['ok', 'degraded', 'unsupported', 'rejected'] = 'ok'
 
+    applicant_progress: ApplicantProgress | None = Field(default=None, exclude_if=lambda progress: progress is None)
     provider_failed: Literal[True] | None = Field(default=None, exclude_if=lambda failed: failed is None)
     ui_actions: tuple[UiAction, ...] = Field(default=(), max_length=1, exclude_if=lambda actions: not actions)
 

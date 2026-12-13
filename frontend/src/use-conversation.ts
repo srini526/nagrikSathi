@@ -72,6 +72,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   const [consent, setConsent] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const audioBar = useRef<HTMLSpanElement>(null)
+  const audioOrb = useRef<HTMLDivElement>(null)
   const [autoReview, setAutoReview] = useState(false)
   const autoReviewEnabled = useRef(false)
   const [countdown, setCountdown] = useState<number>()
@@ -376,6 +377,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     if (loop) loop.lastSpeechAt = undefined
     else if (!deadline.current) renewDeadline()
     setElapsed(0)
+    audioOrb.current?.style.setProperty('--voice-level', '0')
     try {
       const active = await startRecording({
         audioTypes: voice.audio_types,
@@ -383,7 +385,10 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         maxBytes: voice.max_audio_bytes,
         signal: controller.signal,
         onElapsed: setElapsed,
-        onLevel: (level) => audioBar.current?.style.setProperty('transform', `scaleX(${level})`),
+        onLevel: (level) => {
+          audioOrb.current?.style.setProperty('--voice-level', String(level))
+          audioBar.current?.style.setProperty('transform', `scaleX(${level})`)
+        },
         onSpeechEnd: loop ? (lastSpeechAt) => {
           if (operation.current !== controller || !canContinue(loop)) return
           loop.lastSpeechAt = lastSpeechAt
@@ -848,7 +853,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }, [])
 
   return {
-    phase, backendReady, voice, consent, elapsed, audioBar, draft,
+    phase, backendReady, voice, consent, elapsed, audioBar, audioOrb, draft,
     setConsent: (enabled: boolean) => {
       if (!enabled) endLoop('paused')
       setConsent(enabled)
