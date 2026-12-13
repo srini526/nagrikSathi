@@ -193,3 +193,32 @@ def test_workers_ai_timeout_does_not_repeat_a_paid_request(tmp_path):
         assert calls == 1
 
     asyncio.run(run())
+
+
+def test_continuous_chat_attempts_workers_ai_once(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from main import app
+
+    calls = []
+
+    def fail(request):
+        calls.append(request.url.path.rsplit('/', 1)[-1])
+        return httpx.Response(503)
+
+    with TestClient(app) as client:
+        provider = app.state.chat_graph.provider
+        original = provider.client
+        provider.client = httpx.AsyncClient(transport=httpx.MockTransport(fail))
+        provider.base_url = 'https://workers.test'
+        try:
+            key = client.post('/api/conversations').json()['conversation_id']
+            response = client.post('/api/chat?continuous=true', json={
+                'conversation_id': key, 'message': 'Please help me understand my options',
+            })
+            assert response.status_code == 200
+            assert response.json()['provider_failed'] is True
+            assert calls == ['completions']
+        finally:
+            client.portal.call(provider.client.aclose)
+            provider.client = original

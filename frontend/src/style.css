@@ -498,3 +498,16 @@ dialog .actions { margin-block-start: 1rem; }
   .link-list a { display: block; min-block-size: 0; }
   .document-list li { break-inside: avoid; }
 }
+
+.continuous-controls {
+  margin-top: 1rem;
+}
+
+.continuous-controls h3 {
+  margin: 0 0 .5rem;
+  font-size: 1rem;
+}
+
+.continuous-controls .actions {
+  flex-wrap: wrap;
+}

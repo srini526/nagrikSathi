@@ -65,6 +65,7 @@ export type UiAction =
 
 export type ChatReply = {
   ui_actions?: UiAction[]
+  provider_failed?: true
   active_scheme_id?: string | null
   applicant_changed?: boolean
   screening_changed?: boolean

@@ -5,10 +5,11 @@ from collections import OrderedDict, deque
 from contextlib import contextmanager
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 
+from chat.api import continuous_request
 from chat.interpret import safe_voice_question
 from chat.models import Contract, ConversationID
 from chat.sessions import SessionExpired, SessionNotFound, VoiceReply
@@ -100,7 +101,7 @@ async def status(request: Request, response: Response) -> VoiceStatus:
     )
 
 
-@router.post('/transcribe', response_model_exclude_none=True, openapi_extra={
+@router.post('/transcribe', dependencies=[Depends(continuous_request)], response_model_exclude_none=True, openapi_extra={
     'requestBody': {'required': True, 'content': {
         media_type: {'schema': {'type': 'string', 'format': 'binary'}} for media_type in AUDIO_FORMATS
     }},
@@ -138,7 +139,7 @@ async def transcribe(request: Request, response: Response) -> ReviewedTranscript
     return ReviewedTranscript(**result.model_dump(), auto_submit_safe=True if safe_voice_question(result.transcript) else None)
 
 
-@router.post('/synthesize', response_class=Response, responses={
+@router.post('/synthesize', dependencies=[Depends(continuous_request)], response_class=Response, responses={
     200: {'content': {'audio/wav': {'schema': {'type': 'string', 'format': 'binary'}}}},
 })
 async def synthesize(body: SynthesisRequest, request: Request) -> Response:

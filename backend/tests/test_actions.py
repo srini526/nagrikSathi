@@ -120,7 +120,7 @@ def test_artifact_binding_and_provider_failure(enabled, monkeypatch):
     failure = AsyncMock(side_effect=ProviderError('fixture'))
     monkeypatch.setattr(provider, 'structured', failure)
     key = create(enabled)
-    send(enabled, key, 'What is IGNOAPS?', language='en')
+    assert send(enabled, key, 'What is IGNOAPS?', language='en').provider_failed is True
     failure.assert_awaited()
     assert action(send(enabled, key, 'Show my documents')).type == 'open_checklist'
     selected = send(enabled, key, 'Am I eligible for IGNOAPS?', language='en')
@@ -138,3 +138,4 @@ def test_disabled_keeps_original_contract(client):
     reply = send(client, key, 'Where do I apply for IGNOAPS?')
     assert reply.application_steps
     assert 'ui_actions' not in reply.model_dump()
+    assert 'provider_failed' not in reply.model_dump()

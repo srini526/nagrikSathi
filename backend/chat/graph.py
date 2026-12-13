@@ -674,6 +674,9 @@ class ConversationGraph:
             checklist=checklist, benefits=benefits, application_steps=steps,
             sources=self.knowledge.references(source_ids), suggested_next_question=question,
             needs_clarification=question is not None, status=status,
+            provider_failed=True if self.provider.enabled and error in {
+                'provider_unavailable', 'retrieval_fallback', 'invalid_provider_output',
+            } else None,
         )
         if self.settings.finale_actions and (ui_action := data_action(response, action)):
             response = response.model_copy(update={'ui_actions': (ui_action,)})

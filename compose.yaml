@@ -34,7 +34,10 @@ services:
       retries: 6
 
   frontend:
-    build: ./frontend
+    build:
+      context: ./frontend
+      args:
+        VITE_FINALE_VOICE_LOOP: ${VITE_FINALE_VOICE_LOOP:-false}
     depends_on:
       backend:
         condition: service_healthy

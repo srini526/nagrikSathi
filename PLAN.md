@@ -304,3 +304,27 @@ Set `FINALE_ACTIONS=true` on the API. For the finale journey, enable `FINALE_REC
 - The existing conversation graph authorizes nine typed actions against the latest session and applicable evidence. Reviewed commands can open recommendations, eligibility, checklists, official application guidance and the confirmed applicant summary. The summary displays confirmed field names without values. Name and position selection uses the displayed recommendations. Ambiguous commands and missing evidence receive guidance. Welcome navigation preserves resume. Reset requires a separate confirmation. Replay reuses the latest authorized reply and does not add a turn or rerun its UI action.
 - The Linux and Windows suites each passed 200/200, including 18 F3 tests. Vitest passed 46/46, including action validation, stale navigation, replay and reset integration. TypeScript and both Vite production builds passed. The existing LangChain deprecation warning remains. The known Windows timestamp test passed in this run.
 - The Marathi, Hindi, English and mixed-language reviewed-transcript fixtures passed offline. Provider failure was exercised with a fixture. Live provider calls and spend were zero. Physical microphone, human listening, a real smartphone and manual screen-reader checks remain open. No deployment or push.
+
+## F4 · Continuous voice conversation · PASS · 13 December 2026
+
+F3 passed and was committed separately at `3675ead6614851953b410ac187ee9ea8d39b1d01`. Set `VITE_FINALE_VOICE_LOOP=true` at frontend build time to enable F4. For the complete local finale journey, enable `FINALE_RECOMMENDATIONS`, `FINALE_EXPLANATIONS` and `FINALE_ACTIONS` on the API. All switches default off.
+
+- Continuous voice starts from a user gesture after microphone consent. It reuses MediaRecorder, FFmpeg, Sarvam and the existing conversation graph. The client uses calibrated browser audio levels and half-duplex turn-taking. Defaults are 500 ms calibration, about 300 ms minimum speech with a shorter path for clearly voiced answers, 1,200 ms end silence, 15 seconds without speech and a five-minute run. The microphone is released before an assistant speaks and can restart after playback completes or the citizen presses Interrupt while the loop is active. End, navigation, hidden tabs, BFCache, reset, expiry, permission loss and errors stop the loop.
+- Consequential facts use the existing editable transcript confirmation. Only a separately enabled, server-allowlisted, low-risk question for a confirmed scheme qualifies for the cancellable five-second review. Continuous requests make one upstream transport attempt. Failures offer explicit retry, tap-to-talk or text. A bounded set of User Timing entries carries timings only.
+- Linux pytest passed 202/202 in the network-disabled runtime. Vitest passed 70/70, including 24 continuous voice cases. TypeScript and the same-origin and Render-target Vite production builds passed. The credential-free Compose run verified all three bundled guides, three schemes, a preliminary IGNOAPS match, five required documents, government sources, a 1,800-second TTL and reset followed by a stale-session 404. Tested both flag states. The controlled browser completed two Marathi turns, including the five-second allowlisted review, with the mic released for playback. The synthetic frontend suite also exercised three consecutive turns, interruption, private rejection, restored tabs, permission changes and stop during every phase.
+- **Windows timestamp check.** The separate Windows backend run passed 202/202. The known equal-timestamp test at `backend/tests/test_chat_api.py:292` passed in this run and was untouched. The existing LangChain deprecation warning remains.
+- **Live Marathi browser smoke.** One bounded two-turn run with existing synthetic audio used two Sarvam STT calls, two local chat turns and two Sarvam TTS calls. Both turns used manual transcript confirmation. The first opened IGNOAPS eligibility and the second opened its checklist. The browser finished each reply, reacquired the microphone in the active loop, then released it when End was pressed. Workers AI was disabled for this sample. Two capture windows totaled about 8.94 seconds, and the two reply texts totaled 384 Unicode characters. Estimated Sarvam usage was ₹1.23 at public pay-as-you-go rates. Account billing was unavailable. [Sarvam API pricing](https://docs.sarvam.ai/api/getting-started/pricing)
+- Real microphone, real smartphone, human listening quality and manual screen-reader verification remain open. The voice detector thresholds were verified with synthetic inputs. The local test stacks were removed. No push, deployment or production change.
+
+| Live Marathi browser stage | Eligibility | Checklist |
+| --- | ---: | ---: |
+| End-of-speech detection | 1.203 s | 1.202 s |
+| STT | 1.054 s | 0.440 s |
+| Chat | 0.022 s | 0.020 s |
+| TTS | 4.222 s | 4.860 s |
+| Playback start | 0.023 s | 0.023 s |
+| Last detected speech to playback | **6.740 s** | **6.968 s** |
+
+The total includes silence detection and transcript review. F0 measured the API path from STT submission to WAV receipt. Its 3.807-second median came from a different three-turn sample.
+
+Roll back F4 by setting `VITE_FINALE_VOICE_LOOP=false` and rebuilding the frontend. Roll back F3 independently by disabling `FINALE_ACTIONS` and restarting the API. F5 latency measurement is next for explicit approval.

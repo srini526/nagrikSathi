@@ -3,7 +3,8 @@ import { flushSync } from 'react-dom'
 import type { ChatReply, Language, SubmittedReply, Turn } from './contracts'
 import { initialLanguage, readPreference, savePreference, type CopyKey } from './language'
 import { dispatchUiAction, validatedUiAction } from './ui-actions'
-import { canRecord, RecordingError, ReplyAudio, startRecording } from './media'
+import { canDetectSpeech, canRecord, RecordingError, ReplyAudio, startRecording } from './media'
+import { continuousVoiceDefaults } from './voice-activity'
 
 type VoiceStatus = {
   transcription_available: boolean
@@ -16,8 +17,28 @@ type VoiceStatus = {
 type Transcript = { transcript: string; language?: Language; auto_submit_safe?: true }
 type Phase = 'idle' | 'permission' | 'recording' | 'transcribing' | 'confirming' | 'thinking' | 'synthesizing' | 'speaking'
 type Issue = Extract<CopyKey, 'network' | 'speechError' | 'chatError' | 'privateAudio' |
-  'tooLong' | 'unsupportedMic' | 'unclear' | 'audioExpired' | 'denied' | 'microphoneError' | 'playbackError'>
+  'loopLimit' | 'loopSilence' | 'tooLong' | 'unsupportedMic' | 'unclear' | 'audioExpired' | 'denied' | 'microphoneError' | 'playbackError'>
 const DEFAULT_TTL_SECONDS = 1800
+
+type LoopStatus = 'idle' | 'active' | 'paused' | 'error' | 'stopped'
+type VoiceLoop = {
+  expiresAt: number
+  timer: number
+  permission: AbortController
+  lastSpeechAt?: number
+}
+
+function measureVoice(stage: 'end-of-speech' | 'stt' | 'chat' | 'tts' | 'playback-start' | 'turn', start: number) {
+  const name = 'nagriksaathi.voice.' + stage
+  performance.clearMeasures(name)
+  performance.measure(name, { start, end: performance.now() })
+}
+
+function releaseLoop(loop: VoiceLoop | null) {
+  if (!loop) return
+  window.clearTimeout(loop.timer)
+  loop.permission.abort()
+}
 
 class ApiError extends Error {
   constructor(readonly status: number, readonly detail: string) {
@@ -42,6 +63,10 @@ function issueFor(cause: unknown, action: 'chat' | 'transcribe' | 'synthesize'):
 
 export function useConversation(apiUrl: string | undefined, backendReady: boolean, onHomeAction?: () => void) {
   const [phase, setPhase] = useState<Phase>('idle')
+  const loopEnabled = import.meta.env.VITE_FINALE_VOICE_LOOP === 'true'
+  const [loopStatus, setLoopStatus] = useState<LoopStatus>('idle')
+  const loopRef = useRef<VoiceLoop>(null)
+  const loopPlayback = useRef<AbortController>(null)
   const [voice, setVoice] = useState<VoiceStatus | null | undefined>(apiUrl ? undefined : null)
   const [voiceCheck, setVoiceCheck] = useState(0)
   const [transcriptionFailures, setTranscriptionFailures] = useState(0)
@@ -129,6 +154,9 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }, [apiUrl, backendReady, voiceCheck])
 
   useEffect(() => () => {
+    releaseLoop(loopRef.current)
+    loopRef.current = null
+    loopPlayback.current = null
     operation.current?.abort()
     operation.current = null
     synthesisOperation.current = null
@@ -160,6 +188,64 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     setPhase(next)
   }
 
+  function endLoop(status: Exclude<LoopStatus, 'active'> = 'stopped', keepTranscript = false) {
+    if (!loopRef.current) return
+    const loop = loopRef.current
+    loopRef.current = null
+    releaseLoop(loop)
+    operation.current?.abort()
+    operation.current = null
+    synthesisOperation.current = null
+    loopPlayback.current = null
+    recording.current = null
+    stopAutoSend()
+    player.stop()
+    setElapsed(0)
+    if (!keepTranscript) setTranscript(undefined)
+    setLoopStatus(status)
+    setPhase(keepTranscript ? 'confirming' : 'idle')
+  }
+
+  function failLoop(loop: VoiceLoop, issue: Issue, keepTranscript = false) {
+    if (loopRef.current !== loop) return
+    endLoop('error', keepTranscript)
+    setError(issue)
+  }
+
+  function canContinue(loop: VoiceLoop) {
+    if (loopRef.current !== loop) return false
+    if (document.visibilityState === 'hidden') {
+      endLoop('paused')
+      return false
+    }
+    if (Date.now() >= loop.expiresAt) {
+      failLoop(loop, 'loopLimit')
+      return false
+    }
+    return !checkExpiry()
+  }
+
+  function startLoop() {
+    if (!loopEnabled || phase !== 'idle' || loopRef.current || operation.current || !backendReady ||
+        !consent || !voice?.transcription_available || !voice.synthesis_available ||
+        !canDetectSpeech() || document.visibilityState === 'hidden' || checkExpiry()) return
+    const loop: VoiceLoop = {
+      expiresAt: Date.now() + continuousVoiceDefaults.sessionMs,
+      timer: window.setTimeout(() => failLoop(loop, 'loopLimit'), continuousVoiceDefaults.sessionMs),
+      permission: new AbortController(),
+    }
+    loopRef.current = loop
+    setLoopStatus('active')
+    void capture(loop)
+    const permissionQuery = navigator.permissions?.query?.({ name: 'microphone' as PermissionName })
+    void permissionQuery?.then((permission) => {
+      if (loopRef.current !== loop) return
+      const changed = () => { if (permission.state === 'denied') failLoop(loop, 'denied') }
+      permission.addEventListener('change', changed, { signal: loop.permission.signal })
+      changed()
+    }).catch(() => undefined)
+  }
+
   function stopGuide() {
     guidePlayer.clear()
     setGuidePlaying(false)
@@ -186,15 +272,18 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     }
   }
 
-  async function transcribe(audio: Blob, controller: AbortController) {
-    if (operation.current !== controller || checkExpiry()) return
+  async function transcribe(audio: Blob, controller: AbortController, loop?: VoiceLoop) {
+    if (operation.current !== controller || checkExpiry() || (loop && !canContinue(loop))) return
     recording.current = null
     setPhase('transcribing')
+    const started = performance.now()
     try {
-      const result = await request<Transcript>('voice/transcribe', controller.signal, (res) => res.json(), {
+      const path = loop ? 'voice/transcribe?continuous=true' : 'voice/transcribe'
+      const result = await request<Transcript>(path, controller.signal, (res) => res.json(), {
         method: 'POST', headers: { 'Content-Type': audio.type }, body: audio,
       })
-      if (operation.current !== controller || checkExpiry()) return
+      if (operation.current !== controller || checkExpiry() || (loop && !canContinue(loop))) return
+      if (loop) measureVoice('stt', started)
       if (!result.transcript?.trim()) throw new ApiError(422, '')
       setTranscript(result)
       setTranscriptionFailures(0)
@@ -215,14 +304,20 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     } catch (cause) {
       if (operation.current !== controller) return
       setTranscriptionFailures((count) => Math.min(count + 1, 2))
-      setError(issueFor(cause, 'transcribe'))
-      finish(controller)
+      if (loop) {
+        measureVoice('stt', started)
+        failLoop(loop, issueFor(cause, 'transcribe'))
+      } else {
+        setError(issueFor(cause, 'transcribe'))
+        finish(controller)
+      }
     }
   }
 
   function discardTranscript() {
     stopAutoSend()
     if (operation.current) return
+    if (loopRef.current) endLoop('paused')
     setTranscript(undefined)
     setError(undefined)
     setPhase('idle')
@@ -246,15 +341,34 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       recording.current?.stop()
       return
     }
+    const loop = loopRef.current
+    if (loop) {
+      if (phase === 'confirming' && !operation.current) {
+        stopAutoSend()
+        setTranscript(undefined)
+        await capture(loop)
+      }
+      return
+    }
     if ((operation.current && operation.current !== synthesisOperation.current) ||
         !['idle', 'speaking', 'synthesizing', 'confirming'].includes(phase) ||
         !backendReady || !consent || !voice?.transcription_available) return
     if (phase === 'speaking' || phase === 'synthesizing') stop()
     if (phase === 'confirming') discardTranscript()
+    await capture()
+  }
+
+  async function capture(loop?: VoiceLoop) {
+    if (loop && !canContinue(loop)) return
+    if (!backendReady || !consent || !voice?.transcription_available) {
+      if (loop) failLoop(loop, 'speechError')
+      return
+    }
     stopGuide()
     const controller = begin('permission')
     if (!controller) return
-    if (!deadline.current) renewDeadline()
+    if (loop) loop.lastSpeechAt = undefined
+    else if (!deadline.current) renewDeadline()
     setElapsed(0)
     try {
       const active = await startRecording({
@@ -264,28 +378,66 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         signal: controller.signal,
         onElapsed: setElapsed,
         onLevel: (level) => audioBar.current?.style.setProperty('transform', `scaleX(${level})`),
-        onComplete: (audio) => void transcribe(audio, controller),
+        onSpeechEnd: loop ? (lastSpeechAt) => {
+          if (operation.current !== controller || !canContinue(loop)) return
+          loop.lastSpeechAt = lastSpeechAt
+          measureVoice('end-of-speech', lastSpeechAt)
+        } : undefined,
+        onComplete: (audio) => void transcribe(audio, controller, loop),
         onError: (issue) => {
           if (operation.current !== controller) return
           recording.current = null
           if (issue === 'unclear') setTranscriptionFailures((count) => Math.min(count + 1, 2))
-          setError(issue)
-          finish(controller)
+          if (loop) failLoop(loop, issue)
+          else {
+            setError(issue)
+            finish(controller)
+          }
         },
       })
-      if (operation.current === controller && !checkExpiry()) {
+      if (operation.current === controller && !checkExpiry() && (!loop || canContinue(loop))) {
         recording.current = active
         setPhase('recording')
       }
     } catch (cause) {
       if (controller.signal.aborted) return
       const denied = cause instanceof DOMException && ['NotAllowedError', 'SecurityError'].includes(cause.name)
-      setError(denied ? 'denied' : cause instanceof RecordingError ? cause.issue : 'microphoneError')
-      finish(controller)
+      const issue = denied ? 'denied' : cause instanceof RecordingError ? cause.issue : 'microphoneError'
+      if (loop) failLoop(loop, issue)
+      else {
+        setError(issue)
+        finish(controller)
+      }
     }
   }
 
-  function playAudio() {
+  function resumeAfterPlayback(loop: VoiceLoop, controller: AbortController) {
+    if (loopPlayback.current !== controller || operation.current !== controller || !canContinue(loop)) return
+    loopPlayback.current = null
+    player.stop()
+    finish(controller)
+    void captureCurrent.current(loop)
+  }
+
+  function interruptLoop() {
+    const loop = loopRef.current
+    const controller = loopPlayback.current
+    if (loop && controller) resumeAfterPlayback(loop, controller)
+  }
+
+  function playAudio(loop?: VoiceLoop, controller?: AbortController) {
+    if (loop && controller) {
+      if (!canContinue(loop) || operation.current !== controller) return
+      loopPlayback.current = controller
+      setPhase('speaking')
+      const started = performance.now()
+      player.play(() => resumeAfterPlayback(loop, controller), () => failLoop(loop, 'playbackError'), () => {
+        if (loopPlayback.current !== controller || !canContinue(loop)) return
+        measureVoice('playback-start', started)
+        if (loop.lastSpeechAt !== undefined) measureVoice('turn', loop.lastSpeechAt)
+      })
+      return
+    }
     stopGuide()
     setError(undefined)
     setPhase('speaking')
@@ -295,21 +447,28 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     })
   }
 
-  async function synthesize(result: SubmittedReply, controller: AbortController) {
+  async function synthesize(result: SubmittedReply, controller: AbortController, loop?: VoiceLoop) {
     synthesisOperation.current = controller
     setPhase('synthesizing')
+    const started = performance.now()
     try {
-      const audio = await request('voice/synthesize', controller.signal, (res) => res.blob(), {
+      const path = loop ? 'voice/synthesize?continuous=true' : 'voice/synthesize'
+      const audio = await request(path, controller.signal, (res) => res.blob(), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conversation_id: result.message.conversation_id, response_id: result.voiceId }),
       })
-      if (operation.current !== controller || checkExpiry()) return
+      if (operation.current !== controller || checkExpiry() || (loop && !canContinue(loop))) return
       if (audio.type !== 'audio/wav' || !audio.size) throw new Error('Invalid spoken audio')
       player.load(audio)
       setAudioReady(true)
-      finish(controller)
-      playAudio()
+      if (loop) {
+        measureVoice('tts', started)
+        playAudio(loop, controller)
+      } else {
+        finish(controller)
+        playAudio()
+      }
     } catch (cause) {
       if (operation.current !== controller) return
       if (cause instanceof ApiError && (cause.status === 410 ||
@@ -317,8 +476,13 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         clearSession(cause.status === 410 ? 'expired' : 'sessionLost')
         return
       }
-      setError(issueFor(cause, 'synthesize'))
-      finish(controller)
+      if (loop) {
+        measureVoice('tts', started)
+        failLoop(loop, issueFor(cause, 'synthesize'))
+      } else {
+        setError(issueFor(cause, 'synthesize'))
+        finish(controller)
+      }
     } finally {
       if (synthesisOperation.current === controller) synthesisOperation.current = null
     }
@@ -335,6 +499,8 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     if (checkExpiry()) return
     if (operation.current && operation.current !== synthesisOperation.current) return
     const fromVoice = phase === 'confirming'
+    const loop = loopRef.current ?? undefined
+    if (loop && (!fromVoice || suggestion !== undefined || !canContinue(loop))) return
     const message = (suggestion ?? (fromVoice ? transcript?.transcript : draft))?.trim()
     if ((!fromVoice && !['idle', 'speaking', 'synthesizing'].includes(phase)) || !message || message.length > 1200) return
     if (!backendReady) return
@@ -343,8 +509,9 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     stopGuide()
     const controller = begin('thinking')
     if (!controller) return
-    if (!deadline.current) renewDeadline()
+    if (!loop && !deadline.current) renewDeadline()
     setExpired(undefined)
+    let chatStarted: number | undefined
     const signal = controller.signal
     const startedIn = navigation.current
     player.stop()
@@ -364,7 +531,9 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         ttl.current = Number.isFinite(seconds) && seconds > 0 ? seconds : DEFAULT_TTL_SECONDS
         renewDeadline()
       }
-      return request<SubmittedReply>('chat', signal, async (res) => ({
+      chatStarted = performance.now()
+      const path = loop ? 'chat?continuous=true' : 'chat'
+      return request<SubmittedReply>(path, signal, async (res) => ({
         message: await res.json() as ChatReply, voiceId: res.headers.get('X-Voice-Response-Id'),
       }), {
         method: 'POST',
@@ -375,11 +544,13 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
 
     try {
       const result = await send()
-      if (operation.current !== controller || checkExpiry() ||
-          result.message.conversation_id !== conversationId.current) {
-        finish(controller)
+      if (operation.current !== controller || checkExpiry() || (loop && !canContinue(loop))) return
+      if (result.message.conversation_id !== conversationId.current) {
+        if (loop) failLoop(loop, 'chatError', true)
+        else finish(controller)
         return
       }
+      if (loop && chatStarted !== undefined) measureVoice('chat', chatStarted)
       let replayRequested = false
       let homeRequested = false
       const current = navigation.current === startedIn
@@ -397,10 +568,12 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         setTranscript(undefined)
         if (!suggestion && !fromVoice) setDraft('')
         if (result.voiceId && reply?.voiceId === result.voiceId && player.ready) {
-          finish(controller)
-          playAudio()
+          if (!loop) finish(controller)
+          playAudio(loop, controller)
         } else if (result.voiceId && voice?.synthesis_available) {
-          await synthesize(result, controller)
+          await synthesize(result, controller, loop)
+        } else if (loop) {
+          failLoop(loop, 'speechError')
         } else {
           finish(controller)
         }
@@ -408,7 +581,8 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       }
       if (homeRequested) {
         if (!suggestion && !fromVoice) setDraft('')
-        finish(controller)
+        if (loop) endLoop()
+        else finish(controller)
         onHomeAction?.()
         return
       }
@@ -442,8 +616,16 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       } else if (!suggestion && !fromVoice) {
         setDraft((current) => current.trim() === message ? '' : current)
       }
-      if (fromVoice && voice?.synthesis_available && result.voiceId && current) {
-        await synthesize(result, controller)
+      if (loop && (confirmReset || resetRequested)) {
+        endLoop('paused')
+      } else if (loop && result.message.status === 'rejected') {
+        failLoop(loop, 'privateAudio')
+      } else if (loop && result.message.provider_failed) {
+        failLoop(loop, 'chatError')
+      } else if (fromVoice && voice?.synthesis_available && result.voiceId && current) {
+        await synthesize(result, controller, loop)
+      } else if (loop) {
+        failLoop(loop, 'speechError')
       } else {
         finish(controller)
       }
@@ -453,8 +635,13 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         clearSession(cause.status === 410 ? 'expired' : 'sessionLost')
         return
       }
-      setError(issueFor(cause, 'chat'))
-      finish(controller, fromVoice && navigation.current === startedIn ? 'confirming' : 'idle')
+      if (loop) {
+        if (chatStarted !== undefined) measureVoice('chat', chatStarted)
+        failLoop(loop, issueFor(cause, 'chat'), true)
+      } else {
+        setError(issueFor(cause, 'chat'))
+        finish(controller, fromVoice && navigation.current === startedIn ? 'confirming' : 'idle')
+      }
     }
   }
 
@@ -472,6 +659,10 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
 
   function cancelRecording() {
     if (!['permission', 'recording', 'transcribing'].includes(phase)) return
+    if (loopRef.current) {
+      endLoop('paused')
+      return
+    }
     const controller = operation.current
     if (!controller) return
     controller.abort()
@@ -487,6 +678,8 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
 
   function pauseForNavigation() {
     navigation.current += 1
+    const wasContinuous = Boolean(loopRef.current)
+    endLoop()
     stopAutoSend()
     stopGuide()
     player.stop()
@@ -494,7 +687,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     setResetPrompt(false)
     setError(undefined)
     // A submitted chat turn can finish in the background and is available when the citizen resumes.
-    if (phase === 'thinking') return
+    if (phase === 'thinking' && !wasContinuous) return
     operation.current?.abort()
     operation.current = null
     synthesisOperation.current = null
@@ -503,6 +696,8 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }
 
   function clearSession(reason?: 'expired' | 'sessionLost', remove = true) {
+    endLoop('idle')
+    setLoopStatus('idle')
     const id = conversationId.current
     conversationId.current = null
     deadline.current = 0
@@ -577,23 +772,28 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }
 
   const submitCurrent = useRef(submit)
-  const lifecycle = useRef({ checkSession, clearSession, checkExpiry })
+  const captureCurrent = useRef(capture)
+  const lifecycle = useRef({ checkSession, clearSession, checkExpiry, endLoop })
   useEffect(() => {
     submitCurrent.current = submit
-    lifecycle.current = { checkSession, clearSession, checkExpiry }
+    captureCurrent.current = capture
+    lifecycle.current = { checkSession, clearSession, checkExpiry, endLoop }
   })
   useEffect(() => {
     const focus = () => { void lifecycle.current.checkSession() }
-    const visibility = () => { if (document.visibilityState === 'visible') focus() }
+    const visibility = () => {
+      if (document.visibilityState === 'visible') focus()
+      else lifecycle.current.endLoop('paused')
+    }
     const hide = () => {
-      if (deadline.current || operation.current) {
+      if (deadline.current || operation.current || loopRef.current) {
         flushSync(() => {
           if (!lifecycle.current.checkExpiry()) lifecycle.current.clearSession(undefined, false)
         })
       }
     }
     const show = (event: PageTransitionEvent) => {
-      if (event.persisted && deadline.current) {
+      if (event.persisted && (deadline.current || operation.current || loopRef.current)) {
         flushSync(() => {
           if (!lifecycle.current.checkExpiry()) lifecycle.current.clearSession(undefined, false)
         })
@@ -613,7 +813,14 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   }, [])
 
   return {
-    phase, backendReady, voice, consent, setConsent, elapsed, audioBar, draft,
+    phase, backendReady, voice, consent, elapsed, audioBar, draft,
+    setConsent: (enabled: boolean) => {
+      if (!enabled) endLoop('paused')
+      setConsent(enabled)
+    },
+    loopEnabled, loopStatus, loopSupported: loopEnabled && canDetectSpeech(),
+    startLoop, interruptLoop, endLoop: () => endLoop(),
+    manualVoice: () => { endLoop(); setLoopStatus('idle'); setError(undefined) },
     setDraft: (value: string) => { if (!deadline.current && value) renewDeadline(); setDraft(value) },
     transcript, editTranscript, turns, audioReady,
     language, changeLanguage, error, expired, sessionVersion, clearVersion, record, submit, play, stop, reset,

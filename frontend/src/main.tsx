@@ -127,7 +127,7 @@ function Header({ chat, t, large, onTextSize, onHome, onReset }: {
 
 function AudioControls({ chat, t }: { chat: ReturnType<typeof useConversation>; t: Translate }) {
   const { phase, turns } = chat
-  if (!turns.at(-1)?.reply.voiceId || !chat.voice?.synthesis_available) return null
+  if (chat.loopStatus === 'active' || !turns.at(-1)?.reply.voiceId || !chat.voice?.synthesis_available) return null
   const active = phase === 'speaking' || phase === 'synthesizing'
   return <div className="audio-controls">
     {active
@@ -274,6 +274,11 @@ export function App({ apiUrl }: { apiUrl?: string }) {
     void chat.record()
   }
 
+  function startLoop() {
+    setView('voice')
+    void chat.startLoop()
+  }
+
   function submit(message?: string) {
     if (view === 'welcome' && idleForInput && (message ?? chat.draft).trim()) setView('text')
     void chat.submit(message)
@@ -324,7 +329,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
             <h1>{t('voiceMode')}</h1>
             <button className="quiet-button" type="button" onClick={home}>{t('backHome')}</button>
           </div>}
-          <VoicePanel chat={chat} t={t} onType={focusComposer} onRecord={record} focused={view === 'voice'} />
+          <VoicePanel chat={chat} t={t} onType={focusComposer} onRecord={record} onStartLoop={startLoop} focused={view === 'voice'} />
           <div className="conversation-column">
             {view === 'voice' && <>
               {chat.transcript && <TranscriptReview chat={chat} t={t} />}
@@ -337,7 +342,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
                 {voiceEvidence && <SchemeInformation reply={latest.reply.message} action={latestAction}
                   {...{ t, language, apiUrl }} progress={checklistState.progress} onToggle={toggleDocument}
                   onPrint={() => print(latest.id)} printActive={printId === latest.id}
-                  onChoose={idleForInput ? submit : undefined} />}
+                  onChoose={idleForInput && chat.loopStatus !== 'active' ? submit : undefined} />}
               </section>}
               <div className="voice-mode-actions">
                 {latest?.reply.message.scheme_cards.length ? <button className="outline-button" type="button"

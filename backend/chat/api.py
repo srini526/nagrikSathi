@@ -1,7 +1,8 @@
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from langgraph.errors import GraphRecursionError
 
 from .models import ChatRequest, ChatResponse, ConversationCreated, ConversationID, Intent, ReplayResponse
+from .providers import continuous_voice
 from .sessions import VOICE_RESPONSE_HEADER, SessionExpired, SessionNotFound, SessionsBusy
 
 router = APIRouter(prefix='/api')
@@ -19,7 +20,16 @@ async def create_conversation(request: Request, response: Response) -> Conversat
         raise HTTPException(503, 'All conversation slots are in use. Try again shortly.') from None
 
 
-@router.post('/chat', responses={**SESSION_ERRORS, 503: {'description': 'Conversation processing unavailable'}})
+async def continuous_request(continuous: bool = False):
+    token = continuous_voice.set(continuous)
+    try:
+        yield
+    finally:
+        continuous_voice.reset(token)
+
+
+@router.post('/chat', dependencies=[Depends(continuous_request)],
+             responses={**SESSION_ERRORS, 503: {'description': 'Conversation processing unavailable'}})
 async def chat(body: ChatRequest, request: Request, response: Response) -> ChatResponse:
     response.headers['Cache-Control'] = 'no-store'
     try:

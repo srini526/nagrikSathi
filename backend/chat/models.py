@@ -125,6 +125,7 @@ class ChatResponse(Contract):
     needs_clarification: bool = False
     status: Literal['ok', 'degraded', 'unsupported', 'rejected'] = 'ok'
 
+    provider_failed: Literal[True] | None = Field(default=None, exclude_if=lambda failed: failed is None)
     ui_actions: tuple[UiAction, ...] = Field(default=(), max_length=1, exclude_if=lambda actions: not actions)
 
     @model_validator(mode='after')
