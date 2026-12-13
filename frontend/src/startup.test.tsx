@@ -330,3 +330,39 @@ it('does not automatically resend a question after a backend restart and support
   assertWelcome()
   expect(fetchMock.mock.calls.at(-1)?.[1]?.method).toBe('DELETE')
 })
+
+it('executes a home action once, resumes the conversation, skips replay turns and requires reset confirmation', async () => {
+  const base = {
+    conversation_id: 'session', language: 'en', display_text: 'Here is the answer.', status: 'ok',
+    eligibility: null, scheme_cards: [], benefits: [], application_steps: [], sources: [],
+  }
+  const command = (intent: string, type: string) => Response.json({
+    ...base, intent, ui_actions: [{ type }],
+  })
+  fetchMock.mockResolvedValueOnce(health()).mockResolvedValueOnce(voice())
+    .mockResolvedValueOnce(Response.json({ conversation_id: 'session' }))
+    .mockResolvedValueOnce(Response.json(base))
+    .mockResolvedValueOnce(command('follow_up', 'navigate_home'))
+    .mockResolvedValueOnce(command('repeat_previous_response', 'replay_response'))
+    .mockResolvedValueOnce(command('confirm_reset_conversation', 'request_reset_confirmation'))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }))
+    .mockResolvedValueOnce(voice())
+  await mount()
+  const dialog = host.querySelector<HTMLDialogElement>('#reset-heading')!.closest('dialog')!
+  dialog.showModal = () => { dialog.open = true }
+  dialog.close = () => { dialog.open = false }
+  await act(async () => button('.suggestion').click())
+  await act(async () => button('.suggestion').click())
+  expect(host.querySelector('.welcome')).not.toBeNull()
+  act(() => button('.resume-button').click())
+  expect(host.querySelectorAll('.turn')).toHaveLength(1)
+  await act(async () => button('.suggestion').click())
+  expect(host.querySelectorAll('.turn')).toHaveLength(1)
+  await act(async () => button('.suggestion').click())
+  expect(dialog.open).toBe(true)
+  expect(paths().filter((path) => path.endsWith('/session'))).toHaveLength(0)
+  await act(async () => dialog.querySelector<HTMLButtonElement>('.primary-button')!.click())
+  expect(paths().filter((path) => path.endsWith('/session'))).toHaveLength(1)
+  expect(host.querySelector('.welcome')).not.toBeNull()
+  expect(host.querySelector('.resume-button')).toBeNull()
+})

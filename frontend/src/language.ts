@@ -122,6 +122,7 @@ export const copy = {
   nextFact: ['Please confirm', 'कृपया ही माहिती द्या', 'कृपया यह जानकारी दें'],
   ruleSources: ['Evidence and official links', 'पुरावे आणि अधिकृत दुवे', 'प्रमाण और आधिकारिक लिंक'],
   chooseCandidate: ['Check eligibility', 'पात्रता तपासा', 'पात्रता जाँचें'],
+  applicantSummary: ['Confirmed applicant details', 'अर्जदाराची पुष्टी झालेली माहिती', 'आवेदक की पुष्टि की गई जानकारी'],
   assessment: ['Preliminary eligibility', 'प्राथमिक पात्रता', 'शुरुआती पात्रता'],
   missing: ['Information still needed', 'अजून हवी असलेली माहिती', 'अभी ज़रूरी जानकारी'],
   matched: ['Requirements met', 'पूर्ण झालेल्या अटी', 'पूरी हुई शर्तें'],

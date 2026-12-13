@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import type { ChatReply, Language, SubmittedReply, Turn } from './contracts'
 import { initialLanguage, readPreference, savePreference, type CopyKey } from './language'
+import { dispatchUiAction, validatedUiAction } from './ui-actions'
 import { canRecord, RecordingError, ReplyAudio, startRecording } from './media'
 
 type VoiceStatus = {
@@ -39,7 +40,7 @@ function issueFor(cause: unknown, action: 'chat' | 'transcribe' | 'synthesize'):
   return 'speechError'
 }
 
-export function useConversation(apiUrl: string | undefined, backendReady: boolean) {
+export function useConversation(apiUrl: string | undefined, backendReady: boolean, onHomeAction?: () => void) {
   const [phase, setPhase] = useState<Phase>('idle')
   const [voice, setVoice] = useState<VoiceStatus | null | undefined>(apiUrl ? undefined : null)
   const [voiceCheck, setVoiceCheck] = useState(0)
@@ -374,9 +375,46 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
 
     try {
       const result = await send()
-      if (operation.current !== controller || checkExpiry()) return
+      if (operation.current !== controller || checkExpiry() ||
+          result.message.conversation_id !== conversationId.current) {
+        finish(controller)
+        return
+      }
+      let replayRequested = false
+      let homeRequested = false
+      const current = navigation.current === startedIn
+      const action = dispatchUiAction(result, current, {
+        replay: () => { replayRequested = true },
+        home: () => { homeRequested = true },
+        changeLanguage: (next) => { setLanguage(next); savePreference('language', next) },
+        confirmReset: () => setResetPrompt(true),
+      })
+      if (!current && validatedUiAction(result.message)?.type === 'replay_response') {
+        finish(controller)
+        return
+      }
+      if (replayRequested) {
+        setTranscript(undefined)
+        if (!suggestion && !fromVoice) setDraft('')
+        if (result.voiceId && reply?.voiceId === result.voiceId && player.ready) {
+          finish(controller)
+          playAudio()
+        } else if (result.voiceId && voice?.synthesis_available) {
+          await synthesize(result, controller)
+        } else {
+          finish(controller)
+        }
+        return
+      }
+      if (homeRequested) {
+        if (!suggestion && !fromVoice) setDraft('')
+        finish(controller)
+        onHomeAction?.()
+        return
+      }
+      // A reply arriving after navigation may be kept for resume, but its actions are single-use.
       renewDeadline()
-      const turn = { id: ++turnId.current, input: result.message.status === 'rejected' ? null : message, language, reply: result }
+      const turn = { id: ++turnId.current, action, input: result.message.status === 'rejected' ? null : message, language, reply: result }
       const resetRequested = result.message.intent === 'reset_conversation'
       const confirmReset = result.message.intent === 'confirm_reset_conversation'
       player.clear()
@@ -389,11 +427,12 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         return [...recent.map((item) => ({ ...item, superseded: true })), turn]
       })
       setTranscript(undefined)
-      if (result.message.language !== language && result.message.status !== 'rejected') {
+      if (result.message.language !== language && result.message.status !== 'rejected' &&
+          !result.message.ui_actions?.some((item) => item?.type === 'change_language')) {
         setLanguage(result.message.language)
         savePreference('language', result.message.language)
       }
-      if (confirmReset && navigation.current === startedIn) setResetPrompt(true)
+      if (confirmReset && current && !result.message.ui_actions?.length) setResetPrompt(true)
       if (resetRequested || result.message.applicant_changed || result.message.screening_changed) {
         setSessionVersion((version) => version + 1)
       }
@@ -403,7 +442,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       } else if (!suggestion && !fromVoice) {
         setDraft((current) => current.trim() === message ? '' : current)
       }
-      if (fromVoice && voice?.synthesis_available && result.voiceId && navigation.current === startedIn) {
+      if (fromVoice && voice?.synthesis_available && result.voiceId && current) {
         await synthesize(result, controller)
       } else {
         finish(controller)

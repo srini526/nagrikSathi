@@ -10,6 +10,7 @@ from schemes.eligibility import assess
 from schemes.knowledge import KnowledgeBase
 from schemes.models import Applicant, Assessment, AssessmentStatus, BeneficiaryCategory, ChecklistRequest, InputField
 
+from .actions import HOME, NEGATED, POSITION, POSITIONS, SUMMARY, control_response, data_action, local_action_intent, requested_artifacts
 from .interpret import (
     DETAIL, INJECTION, NEW_SEARCH, PERSONAL, SENSITIVE, UNCERTAIN, Facts, applicant_with_facts, has_any, identify_language,
     local_intent, parse_facts, plain_digits, requested_language,
@@ -130,8 +131,24 @@ class ConversationGraph:
         named = self.retrieval.named_schemes(text)
         guided = self.settings.finale_recommendations
         previous = context['previous_response']
-        offered = previous.scheme_ids if guided and previous and previous.candidate_assessments else ()
-        ordinal = False
+        actions = self.settings.finale_actions
+        offered = previous.scheme_ids if (guided or actions) and previous and previous.candidate_assessments else ()
+        position = POSITION.fullmatch(text) if actions and not named else None
+        if actions:
+            commands = [key for key, pattern in (('home', HOME), ('summary', SUMMARY)) if pattern.fullmatch(text)]
+            if len(requested_artifacts(text)) > 1 or NEGATED.search(text) or (has_any(text, ('and', 'आणि', 'और')) and sum(
+                bool(re.search(pattern, text)) for pattern in (r'reset|start a new|नवीन संवाद', r'home|मुख्य पान', r'repeat|पुन्हा|दोबारा', r'switch|मध्ये बोला')
+            ) > 1):
+                commands = ['ambiguous']
+            if position and POSITIONS[position[1]] >= len(offered) and not position[1].isdigit():
+                commands = ['missing_position']
+            if commands:
+                return {'intent': Intent.FOLLOW_UP, 'action': Intent.FOLLOW_UP,
+                        'context': context, 'ui_command': commands[0]}
+        if position and POSITIONS[position[1]] < len(offered) and not (
+                position[1].isdigit() and text == position[1] and context['pending']):
+            named = (offered[POSITIONS[position[1]]],)
+        ordinal = bool(position and named)
         if offered and not named:
             for position, phrases in enumerate((
                 ('first', 'first one', 'the first one', 'पहिली', 'पहिली योजना', 'पहली', 'पहली योजना', 'pehli'),
@@ -143,10 +160,11 @@ class ConversationGraph:
                     named = (offered[position],)
                     break
         uncertain = self.retrieval.fuzzy_schemes(text) if not named else ()
-        intent = local_intent(text, bool(named))
+        local_action = local_action_intent(text) if actions else None
+        intent = Intent.INFORMATION if ordinal else local_action or local_intent(text, bool(named))
         switch = requested_language(text)
         language = switch or turn['language']
-        if intent == Intent.RESET and turn.get('confirm_reset') is False:
+        if intent == Intent.RESET and (actions or turn.get('confirm_reset') is False):
             intent = Intent.CONFIRM_RESET
         if intent in {Intent.RESET, Intent.REPEAT, Intent.CONFIRM_RESET} or switch and intent is None:
             intent = intent or Intent.LANGUAGE
@@ -207,7 +225,7 @@ class ConversationGraph:
                 context.update(pending=None, candidates=(), ambiguities=())
                 intent = Intent.DISCOVERY
         new_search = has_any(text, NEW_SEARCH) or (guided and text in {'पेन्शन योजना शोधा', 'पेंशन योजनाएँ खोजें'})
-        if new_search and not named and intent != Intent.COMPARE:
+        if (new_search or local_action == Intent.DISCOVERY) and not named and intent != Intent.COMPARE:
             context.update(scheme_id=None, pending=None, pending_income=None, candidates=(), last_assessment=None, last_checklist=None)
             intent = Intent.DISCOVERY
         if guided and not named and 'has_other_monthly_government_benefit' in facts.values and intent == Intent.BENEFITS:
@@ -319,7 +337,7 @@ class ConversationGraph:
             'selected_scheme': selected, 'named_schemes': named, 'applicant': applicant,
             'clarify': clarification, 'facts_changed': facts_changed, 'error': error,
             'applicant_changed': changed_subject,
-            'screening_changed': (guided or self.settings.finale_explanations) and bool(facts_changed or clarification),
+            'screening_changed': (guided or actions or self.settings.finale_explanations) and bool(facts_changed or clarification),
             'uncertain_schemes': uncertain, 'details_requested': bool(why) or has_any(text, DETAIL),
             'semantic_called': semantic and self.provider.enabled,
         }
@@ -427,7 +445,15 @@ class ConversationGraph:
         selected = turn.get('selected_scheme')
         scheme = self.knowledge.get_scheme(selected) if selected else None
         name = getattr(scheme.localization.names, language) if scheme else ''
-        if error == 'sensitive_input':
+        if turn.get('ui_command'):
+            speech, actions = control_response(turn, context)
+            return {'response': ChatResponse(
+                conversation_id=turn['conversation_id'], intent=intent, language=language,
+                display_text=speech, speech_text=speech, ui_actions=actions,
+            ), 'context': context}
+        if self.settings.finale_actions and intent == Intent.REPEAT:
+            speech = say(language, 'no_previous')
+        elif error == 'sensitive_input':
             speech = say(language, 'sensitive')
         elif intent == Intent.REPEAT:
             previous = context['previous_response']
@@ -649,6 +675,8 @@ class ConversationGraph:
             sources=self.knowledge.references(source_ids), suggested_next_question=question,
             needs_clarification=question is not None, status=status,
         )
+        if self.settings.finale_actions and (ui_action := data_action(response, action)):
+            response = response.model_copy(update={'ui_actions': (ui_action,)})
         if turn['message'] and intent != Intent.RESET:
             context['language'] = language
             if intent not in {Intent.REPEAT, Intent.LANGUAGE, Intent.UNSUPPORTED, Intent.CONFIRM_RESET}:

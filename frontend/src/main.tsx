@@ -142,7 +142,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const configuredApiUrl = import.meta.env.VITE_API_URL?.trim()
   apiUrl ??= configuredApiUrl === '/' ? window.location.origin : configuredApiUrl?.replace(/\/+$/, '')
   const { health, retry } = useBackendHealth(apiUrl)
-  const chat = useConversation(apiUrl, health === 'ready')
+  const chat = useConversation(apiUrl, health === 'ready', home)
   const { language, turns, phase, sessionVersion } = chat
   const t = translator(language)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -164,6 +164,8 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   const active = view === 'text'
   const latest = turns.at(-1)
   const newestId = latest?.id
+  const latestAction = latest?.action
+  const voiceEvidence = latestAction?.type.startsWith('open_')
   const idleForInput = chat.backendReady && ['idle', 'speaking', 'synthesizing'].includes(phase)
   if (checklistState.session !== sessionVersion) {
     setChecklistState({ session: sessionVersion, progress: {} })
@@ -204,6 +206,13 @@ export function App({ apiUrl }: { apiUrl?: string }) {
   useEffect(() => {
     if (newestId && follow.current) latestTurn.current?.scrollIntoView?.({ block: 'nearest' })
   }, [newestId])
+
+  useEffect(() => {
+    if (!latestAction?.type.startsWith('open_')) return
+    const evidence = latestTurn.current?.querySelector<HTMLElement>('[data-action-target]')
+    evidence?.focus({ preventScroll: true })
+    evidence?.scrollIntoView?.({ block: 'nearest' })
+  }, [latestAction])
 
   useEffect(() => {
     if (view !== 'text' || !focusEvidence.current) return
@@ -319,12 +328,16 @@ export function App({ apiUrl }: { apiUrl?: string }) {
           <div className="conversation-column">
             {view === 'voice' && <>
               {chat.transcript && <TranscriptReview chat={chat} t={t} />}
-              {latest && <section className="focused-reply" aria-label={t('reply')}>
+              {latest && <section className="focused-reply" aria-label={t('reply')} ref={latestTurn}>
                 <div className="reply-label"><BrandMark /><span>{t('reply')}</span></div>
                 <p lang={latest.reply.message.language}>{latest.reply.message.display_text}</p>
                 {latest.reply.message.status === 'degraded' &&
                   <div className="degraded"><Info aria-hidden="true" />{t('degraded')}</div>}
                 <AudioControls chat={chat} t={t} />
+                {voiceEvidence && <SchemeInformation reply={latest.reply.message} action={latestAction}
+                  {...{ t, language, apiUrl }} progress={checklistState.progress} onToggle={toggleDocument}
+                  onPrint={() => print(latest.id)} printActive={printId === latest.id}
+                  onChoose={idleForInput ? submit : undefined} />}
               </section>}
               <div className="voice-mode-actions">
                 {latest?.reply.message.scheme_cards.length ? <button className="outline-button" type="button"
@@ -354,7 +367,7 @@ export function App({ apiUrl }: { apiUrl?: string }) {
                         {latest && <AudioControls chat={chat} t={t} />}
                       </div>
                       {!turn.superseded && <SchemeInformation reply={message} t={t} language={language} apiUrl={apiUrl} compact={!latest}
-                        onChoose={latest && idleForInput ? submit : undefined}
+                        action={latest ? turn.action : undefined} onChoose={latest && idleForInput ? submit : undefined}
                         progress={checklistState.progress} onToggle={toggleDocument}
                         onPrint={() => print(turn.id)} printActive={printId === turn.id} />}
                     </article>

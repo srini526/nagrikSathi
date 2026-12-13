@@ -57,7 +57,14 @@ export type Checklist = {
   sources: Source[]
   disclaimer: string
 }
+export type UiAction =
+  | { type: 'open_recommendations' | 'navigate_home' | 'replay_response' | 'request_reset_confirmation' }
+  | { type: 'open_assessment' | 'open_checklist' | 'open_application_guidance'; scheme_id: 'ignoaps' | 'shravan_bal' | 'sanjay_gandhi' }
+  | { type: 'open_applicant_summary'; confirmed_fields: ApplicantField[] }
+  | { type: 'change_language'; language: Language }
+
 export type ChatReply = {
+  ui_actions?: UiAction[]
   active_scheme_id?: string | null
   applicant_changed?: boolean
   screening_changed?: boolean
@@ -75,4 +82,4 @@ export type ChatReply = {
   status: 'ok' | 'degraded' | 'unsupported' | 'rejected'
 }
 export type SubmittedReply = { message: ChatReply; voiceId: string | null }
-export type Turn = { superseded?: boolean; id: number; input: string | null; language: Language; reply: SubmittedReply }
+export type Turn = { action?: UiAction; superseded?: boolean; id: number; input: string | null; language: Language; reply: SubmittedReply }

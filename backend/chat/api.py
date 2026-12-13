@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Request, Response
 from langgraph.errors import GraphRecursionError
 
-from .models import ChatRequest, ChatResponse, ConversationCreated, ConversationID
+from .models import ChatRequest, ChatResponse, ConversationCreated, ConversationID, Intent, ReplayResponse
 from .sessions import VOICE_RESPONSE_HEADER, SessionExpired, SessionNotFound, SessionsBusy
 
 router = APIRouter(prefix='/api')
@@ -26,8 +26,16 @@ async def chat(body: ChatRequest, request: Request, response: Response) -> ChatR
         async with request.app.state.chat_sessions.use(body.conversation_id) as session:
             context, reply = await request.app.state.chat_graph.turn(body, session.context)
             request.app.state.chat_sessions.require(body.conversation_id)
-            session.context = context
             previous = session.voice_reply
+            if request.app.state.settings.finale_actions and reply.intent == Intent.REPEAT and previous:
+                response.headers[VOICE_RESPONSE_HEADER] = previous.id
+                return reply.model_copy(update={
+                    'display_text': previous.text, 'speech_text': previous.text, 'language': previous.language,
+                    'ui_actions': (ReplayResponse(type='replay_response'),),
+                })
+            if any(action.type == 'navigate_home' for action in reply.ui_actions):
+                return reply
+            session.context = context
             if response_id := session.set_voice_reply(reply):
                 response.headers[VOICE_RESPONSE_HEADER] = response_id
             if previous and previous != session.voice_reply:

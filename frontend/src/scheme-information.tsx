@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { CalendarCheck, ChevronDown, CircleAlert, CircleCheck, CircleHelp, CircleMinus, ExternalLink, FileCheck, Printer } from 'lucide-react'
-import type { Assessment, Benefit, Criterion, ChatReply, Checklist, Evidence, Language, Portal, SchemeCard, SchemeDetails, Source } from './contracts'
+import type { UiAction, Assessment, Benefit, Criterion, ChatReply, Checklist, Evidence, Language, Portal, SchemeCard, SchemeDetails, Source } from './contracts'
 import { assessmentLabel, fieldLabel, locales, type Translate } from './language'
 
 export type ChecklistProgress = Record<string, boolean>
@@ -146,13 +146,13 @@ function ExplainedResult({ assessment, t, language, compact = false }: { compact
   </>
 }
 
-function Eligibility({ assessment, t, language }: { assessment: Assessment; t: Translate; language: Language }) {
+function Eligibility({ assessment, t, language, expanded }: { assessment: Assessment; t: Translate; language: Language; expanded?: boolean }) {
   const Icon = statusIcon[assessment.status]
   return (
     <div className="assessment">
       <h4>{t('assessment')}</h4>
       <p className="eligibility-status" data-status={assessment.status}><Icon aria-hidden="true" />{assessmentLabel(assessment.status, language)}</p>
-      {assessment.criteria?.length ? <ExplainedResult {...{ assessment, t, language }} /> : <>
+      {assessment.criteria?.length ? <ExplainedResult compact={expanded} {...{ assessment, t, language }} /> : <>
         {assessment.missing_information.length > 0 && <>
           <h4>{t('missing')}</h4>
           <ul className="evidence-list">{assessment.missing_information.map((field) => <li key={field}>{fieldLabel(field, language)}</li>)}</ul>
@@ -169,9 +169,9 @@ function Eligibility({ assessment, t, language }: { assessment: Assessment; t: T
   )
 }
 
-function Scheme({ card, reply, t, language, apiUrl, onChoose }: {
+function Scheme({ card, reply, t, language, apiUrl, onChoose, action }: {
   onChoose?: (message: string) => void
-  card: SchemeCard; reply: ChatReply; t: Translate; language: Language; apiUrl?: string
+  card: SchemeCard; reply: ChatReply; t: Translate; language: Language; apiUrl?: string; action?: UiAction
 }) {
   const [details, setDetails] = useState<SchemeDetails | 'loading' | 'failed'>()
   const multiple = reply.scheme_cards.length > 1
@@ -199,7 +199,7 @@ function Scheme({ card, reply, t, language, apiUrl, onChoose }: {
   return (
     <article className="scheme-card">
       <h3 lang={reply.language}>{card.name}</h3>
-      {assessment && !multiple && <Eligibility assessment={assessment} language={language} t={t} />}
+      {assessment && !multiple && <Eligibility assessment={assessment} language={language} t={t} expanded={action?.type === 'open_assessment'} />}
       {assessment && multiple && <p className="eligibility-status" data-status={assessment.status}>
         {assessmentLabel(assessment.status, language)}
       </p>}
@@ -292,23 +292,28 @@ function DocumentChecklist({ checklist, name, nameLanguage, progress, onToggle, 
   )
 }
 
-export function SchemeInformation({ reply, t, language, apiUrl, progress, onToggle, onPrint, printActive, onChoose, compact = false }: {
+export function SchemeInformation({ reply, t, language, apiUrl, progress, onToggle, onPrint, printActive, onChoose, action, compact = false }: {
   onChoose?: (message: string) => void
   reply: ChatReply; t: Translate; language: Language; apiUrl?: string; progress: ChecklistProgress;
-  onToggle: (key: string) => void; onPrint: () => void; printActive: boolean; compact?: boolean
+  onToggle: (key: string) => void; onPrint: () => void; printActive: boolean; compact?: boolean; action?: UiAction
 }) {
+  if (action?.type === 'open_applicant_summary') return <section className="scheme-information"
+    data-action-target tabIndex={-1} aria-label={t('applicantSummary')}>
+    <h3>{t('applicantSummary')}</h3>
+    <ul className="evidence-list">{action.confirmed_fields.map((field) => <li key={field}>{fieldLabel(field, language)}</li>)}</ul>
+  </section>
   const { checklist } = reply
   if (!reply.scheme_cards.length && !reply.sources.length) return null
   const schemeName = reply.scheme_cards.find((card) => card.id === checklist?.scheme_id)?.name ?? ''
   const content = (
-    <div className="scheme-information">
+    <div className="scheme-information" data-action-target={action ? true : undefined} tabIndex={action ? -1 : undefined}>
       {language !== 'en' && <p className="evidence-note">{t('evidenceEnglish')}</p>}
       <Sources sources={reply.sources} t={t} />
       {checklist && <DocumentChecklist checklist={checklist} name={schemeName} nameLanguage={reply.language}
         {...{ t, language, progress, onToggle, onPrint, printActive }} />}
       {reply.scheme_cards.length > 0 && (
         <section className="scheme-list" aria-label={t('schemes')}>
-          {reply.scheme_cards.map((card) => <Scheme key={card.id} {...{ card, reply, t, language, apiUrl, onChoose }} />)}
+          {reply.scheme_cards.map((card) => <Scheme key={card.id} {...{ card, reply, t, language, apiUrl, onChoose, action }} />)}
         </section>
       )}
     </div>
