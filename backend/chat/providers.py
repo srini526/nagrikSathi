@@ -11,6 +11,8 @@ from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, SecretStr, Valid
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+from .timing import time_stage
+
 continuous_voice = ContextVar('continuous_voice', default=False)
 
 
@@ -22,6 +24,7 @@ class Settings(BaseSettings):
     llm_model: str = '@cf/openai/gpt-oss-120b'
     embedding_model: str = '@cf/baai/bge-m3'
     chat_provider_timeout_seconds: float = Field(default=8, gt=0, le=30)
+    finale_short_speech: bool = False
     finale_actions: bool = False
     finale_explanations: bool = False
     finale_recommendations: bool = False
@@ -127,7 +130,8 @@ class WorkersAI:
             }
             if self.settings.llm_model in {'@cf/openai/gpt-oss-120b', '@cf/openai/gpt-oss-20b'}:
                 payload['reasoning_effort'] = 'low'
-            raw = await self._post('chat/completions', payload)
+            with time_stage('llm'):
+                raw = await self._post('chat/completions', payload)
             try:
                 completion = ChatCompletion.model_validate_json(raw)
                 return schema.model_validate_json(completion.choices[0].message.content)

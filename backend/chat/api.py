@@ -5,6 +5,8 @@ from .models import ChatRequest, ChatResponse, ConversationCreated, Conversation
 from .providers import continuous_voice
 from .sessions import VOICE_RESPONSE_HEADER, SessionExpired, SessionNotFound, SessionsBusy
 
+from .timing import collect_timings, server_timing
+
 router = APIRouter(prefix='/api')
 SESSION_ERRORS = {404: {'description': 'Unknown, deleted or evicted conversation'}, 410: {'description': 'Expired conversation'}}
 NO_STORE = {'Cache-Control': 'no-store'}
@@ -34,7 +36,10 @@ async def chat(body: ChatRequest, request: Request, response: Response) -> ChatR
     response.headers['Cache-Control'] = 'no-store'
     try:
         async with request.app.state.chat_sessions.use(body.conversation_id) as session:
-            context, reply = await request.app.state.chat_graph.turn(body, session.context)
+            with collect_timings() as timings:
+                context, reply = await request.app.state.chat_graph.turn(body, session.context)
+            if timings:
+                response.headers['Server-Timing'] = server_timing(timings)
             request.app.state.chat_sessions.require(body.conversation_id)
             previous = session.voice_reply
             if request.app.state.settings.finale_actions and reply.intent == Intent.REPEAT and previous:

@@ -441,3 +441,45 @@ it('keeps a grounded reply visible and pauses automatic recording on a reported 
   expect(calls).toEqual(['transcribe', 'chat'])
   expect(getUserMedia).toHaveBeenCalledOnce()
 })
+
+
+it('keeps display immediate, accounts for human review once, and plays the same current audio locally', async () => {
+  const durations = new Map<string, number>()
+  vi.spyOn(performance, 'measure').mockImplementation((name, options) => {
+    if (typeof options === 'object' && options.duration !== undefined) durations.set(name, options.duration)
+    return {} as PerformanceMeasure
+  })
+  vi.spyOn(performance, 'clearMeasures').mockImplementation((name) => { if (name) durations.delete(name) })
+  override.chat = () => Response.json({
+    conversation_id: 'session', intent: 'eligibility_assessment', language: 'en',
+    display_text: 'Preliminary verified evidence.', status: 'ok', active_scheme_id: 'ignoaps',
+    eligibility: null, scheme_cards: [], benefits: [], application_steps: [], sources: [],
+  }, { headers: { 'X-Voice-Response-Id': 'same-audio', 'Server-Timing': 'retrieval;dur=2.5, llm;dur=11.5' } })
+  override.synthesize = () => new Response('WAV fixture', { headers: {
+    'Content-Type': 'audio/wav', 'Server-Timing': 'tts-generation;dur=200',
+  } })
+  held = 'synthesize'
+  await start()
+  await utterance()
+  await advance(2500)
+  await send()
+  expect(phase()).toBe('synthesizing')
+  expect(host.querySelector('.focused-reply')?.textContent).toContain('Preliminary verified evidence.')
+  await advance(250)
+  await act(async () => pending!.resolve(response('synthesize')))
+  expect(phase()).toBe('speaking')
+  const duration = (name: string) => durations.get('nagriksaathi.voice.' + name)
+  expect(duration('turn')! - duration('system')!).toBeCloseTo(duration('confirmation')!)
+  expect(duration('confirmation')).toBeGreaterThanOrEqual(2500)
+  expect(duration('tts')).toBeGreaterThanOrEqual(250)
+  expect(duration('tts-generation')).toBe(200)
+  expect(duration('retrieval')).toBe(2.5)
+  expect(duration('llm')).toBe(11.5)
+  await act(async () => audio[0].onended?.())
+  await utterance()
+  await send()
+  expect(calls).toEqual(['transcribe', 'chat', 'synthesize', 'transcribe', 'chat'])
+  expect(audio).toHaveLength(1)
+  expect(duration('cache-browser')).toBe(0)
+  expect(duration('tts-generation')).toBeUndefined()
+})

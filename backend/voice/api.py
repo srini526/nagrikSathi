@@ -12,6 +12,7 @@ from starlette.requests import ClientDisconnect
 from chat.api import continuous_request
 from chat.interpret import safe_voice_question
 from chat.models import Contract, ConversationID
+from chat.timing import collect_timings, server_timing, time_stage
 from chat.sessions import SessionExpired, SessionNotFound, VoiceReply
 
 from .audio import AUDIO_FORMATS, prepare_recording
@@ -49,7 +50,7 @@ class VoiceService:
         self.ffmpeg = shutil.which('ffmpeg')
         self.active = 0
         self.recent: deque[tuple[float, str]] = deque()
-        self.replies: OrderedDict[str, bytes] = OrderedDict()
+        self.replies: OrderedDict[str, tuple[tuple[str, str, str, str], bytes]] = OrderedDict()
 
     @contextmanager
     def limit(self, request: Request):
@@ -69,15 +70,20 @@ class VoiceService:
             self.active -= 1
 
     async def speak(self, reply: VoiceReply) -> bytes:
-        if reply.id not in self.replies:
-            return await self.provider.synthesize(reply.text, reply.language)
-        return self.replies[reply.id]
-
-    def cache_audio(self, reply: VoiceReply, audio: bytes) -> None:
-        self.replies[reply.id] = audio
+        settings = self.provider.settings
+        signature = (reply.language, reply.text, settings.sarvam_tts_model, settings.sarvam_tts_speaker)
+        cached = self.replies.get(reply.id)
+        if cached and cached[0] == signature:
+            with time_stage('cache-hit'):
+                self.replies.move_to_end(reply.id)
+                return cached[1]
+        with time_stage('tts-generation'):
+            audio = await self.provider.synthesize(reply.text, reply.language)
+        self.replies[reply.id] = (signature, audio)
         self.replies.move_to_end(reply.id)
         if len(self.replies) > CACHED_REPLIES:
             self.replies.popitem(last=False)
+        return audio
 
     def discard_audio(self, response_id: str) -> None:
         self.replies.pop(response_id, None)
@@ -144,8 +150,9 @@ async def transcribe(request: Request, response: Response) -> ReviewedTranscript
 })
 async def synthesize(body: SynthesisRequest, request: Request) -> Response:
     voice: VoiceService = request.app.state.voice
+    reply = None
     try:
-        with voice.limit(request):
+        with voice.limit(request), collect_timings() as timings:
             # Bound time spent behind a chat turn as well as the provider request itself.
             async with asyncio.timeout(voice.provider.settings.voice_timeout_seconds + 2):
                 async with request.app.state.chat_sessions.use(body.conversation_id, touch=False) as session:
@@ -153,13 +160,16 @@ async def synthesize(body: SynthesisRequest, request: Request) -> Response:
                     if reply is None or reply.id != body.response_id:
                         raise HTTPException(404, 'The spoken reply is no longer available.', headers=NO_STORE)
                     audio = await voice.speak(reply)
-                voice.cache_audio(reply, audio)
     except SessionExpired:
+        if reply is not None:
+            voice.discard_audio(reply.id)
         raise HTTPException(410, 'Conversation expired. Start a new conversation.', headers=NO_STORE) from None
     except SessionNotFound:
+        if reply is not None:
+            voice.discard_audio(reply.id)
         raise HTTPException(404, 'Conversation not found. Start a new conversation.', headers=NO_STORE) from None
     except VoiceError as error:
         raise voice_http_error(error) from None
     except TimeoutError:
         raise HTTPException(504, 'Spoken audio took too long. Please try again.', headers=NO_STORE) from None
-    return Response(audio, media_type='audio/wav', headers=NO_STORE)
+    return Response(audio, media_type='audio/wav', headers=NO_STORE | {'Server-Timing': server_timing(timings)})

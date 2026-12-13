@@ -328,3 +328,28 @@ F3 passed and was committed separately at `3675ead6614851953b410ac187ee9ea8d39b1
 The total includes silence detection and transcript review. F0 measured the API path from STT submission to WAV receipt. Its 3.807-second median came from a different three-turn sample.
 
 Roll back F4 by setting `VITE_FINALE_VOICE_LOOP=false` and rebuilding the frontend. Roll back F3 independently by disabling `FINALE_ACTIONS` and restarting the API. F5 latency measurement is next for explicit approval.
+
+## F5 · Voice latency · PASS · 13 December 2026
+
+`FINALE_SHORT_SPEECH` defaults off. It selects concise localized prompts for ordinary incomplete eligibility and document turns and skips an optional wording-model call for reliably resolved scheme information. Verified display text, checklist content, application conditions and citation links remain available. Repeated audio is reused while the session, reply, language and voice configuration match. Applicant switching, reset and expiry invalidate the old reply. A cache hit or provider failure does not extend the conversation inactivity deadline.
+
+- The browser measures speech ending, transcription, confirmation, chat, synthesis, transfer and playback. It records interaction time and system time separately. Manual confirmation is excluded from system time. The automatic review interval remains part of system time. Numeric server timings capture retrieval, model requests and synthesis. Chat and synthesis sub-stages are contained in their parent stages. Replay distinguishes local and server cache use. The instrumentation records timings only.
+- The 800 and 1,000 ms silence settings interrupted a synthetic slower speaker with a 1.05-second mid-utterance pause. The 1,200 ms setting retained both phrases against the same steady background. Production silence, minimum speech, recorder limits and lifecycle defaults stay at the verified F4 values.
+- The final offline gate passed 208 Linux backend and 74 frontend tests. TypeScript and both production builds passed. Fixtures verify render-before-synthesis, review accounting, replay reuse, source and eligibility parity, provider failure and flag-off behavior.
+
+### Approved paired API sample
+
+The same clips, provider configuration and fresh session sequence were used in each variant. Marathi turns used live recognition. The code-mixed clip used a fixed reviewed follow-up to exercise Workers AI classification in both variants. Each variant ran once on the same process. Timed from STT submission to full WAV receipt. The values exclude silence, transcript review and browser playback.
+
+| Workload | Baseline TTS | Short TTS | Baseline total | Short total |
+| --- | ---: | ---: | ---: | ---: |
+| Marathi eligibility | 2.551 s | 1.385 s | 3.147 s | 1.702 s |
+| Marathi checklist | 3.997 s | 1.506 s | 4.284 s | 1.910 s |
+| Code-mixed follow-up | 4.607 s | 1.722 s | 8.326 s | 4.944 s |
+| Median of three | 3.997 s | 1.506 s | **4.284 s** | **1.910 s** |
+
+The API median fell 55.4% in this order-dependent small sample. The two Marathi chat turns used deterministic processing. The mixed follow-up measured 3.423 s and 2.641 s within Workers AI. The earlier F4 browser sample measured last speech to playback with Workers AI disabled. The two benchmarks cover different intervals and workloads.
+
+The approved run made six Sarvam STT, six Sarvam TTS and two Workers AI classification requests. Sarvam usage was about ₹2.75 at pay-as-you-go rates for 853 spoken characters and 23.11 seconds of fixture audio. The Workers AI estimate stayed below US$0.01 under the request caps. Actual debits were unavailable. [Sarvam pricing](https://docs.sarvam.ai/api/getting-started/pricing) · [Workers AI model pricing](https://developers.cloudflare.com/workers-ai/models/gpt-oss-120b/)
+
+Roll back concise speech and deterministic known-scheme wording by setting `FINALE_SHORT_SPEECH=false` and restarting the API. Physical microphone, smartphone and human checks remain open. F6 is the next approved milestone.

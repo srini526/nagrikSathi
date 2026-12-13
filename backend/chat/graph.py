@@ -18,6 +18,7 @@ from .interpret import (
 from .models import ChatRequest, ChatResponse, Classification, Composition, Context, Intent, SchemeCard, Turn
 from .providers import InvalidProviderOutput, ProviderError, Settings, WorkersAI
 from .retrieval import SchemeRetriever, normalize
+from .timing import time_stage
 from .wording import assessment_summary, benefit_summary, criteria_parts, document_summary, say
 
 TOPIC = {
@@ -353,29 +354,30 @@ class ConversationGraph:
         return 'generate_response'
 
     async def retrieve_schemes(self, turn: Turn) -> dict:
-        selected = turn.get('selected_scheme')
-        topic = TOPIC[turn['action']]
-        uncertain = turn.get('uncertain_schemes', ())
-        scheme_ids = (selected,) if selected else turn['named_schemes'] or uncertain
-        if (self.settings.finale_recommendations and not selected and not uncertain
-                and turn['action'] in {Intent.DISCOVERY, Intent.ELIGIBILITY, Intent.COMPARE}):
-            # Scope screening by the catalog, independently of keyword hits and top-k.
-            ids = turn['named_schemes'] or tuple(scheme.id for scheme in self.knowledge.schemes)
-            docs = tuple(doc for doc in self.retrieval.documents
-                         if doc.metadata['topic'] == topic and doc.metadata['scheme_id'] in ids)
-            return {'documents': docs, 'sources': self.knowledge.references(
-                source for doc in docs for source in doc.metadata['source_ids'])}
-        # Embeddings may rank unresolved catalog candidates. They never select a scheme by themselves.
-        semantic = len(uncertain) > 1 and not turn.get('facts_changed') and not turn.get('clarify')
-        query = self.mask_numbers(turn['message']) if semantic else topic
-        result = await self.retrieval.search(query, scheme_ids=scheme_ids, topic=topic, semantic=semantic)
-        sources = self.knowledge.references(
-            source_id for doc in result.documents for source_id in doc.metadata['source_ids']
-        )
-        return {
-            'documents': result.documents, 'sources': sources,
-            'error': turn.get('error') or ('retrieval_fallback' if result.used_fallback else None),
-        }
+        with time_stage('retrieval'):
+            selected = turn.get('selected_scheme')
+            topic = TOPIC[turn['action']]
+            uncertain = turn.get('uncertain_schemes', ())
+            scheme_ids = (selected,) if selected else turn['named_schemes'] or uncertain
+            if (self.settings.finale_recommendations and not selected and not uncertain
+                    and turn['action'] in {Intent.DISCOVERY, Intent.ELIGIBILITY, Intent.COMPARE}):
+                # Scope screening by the catalog, independently of keyword hits and top-k.
+                ids = turn['named_schemes'] or tuple(scheme.id for scheme in self.knowledge.schemes)
+                docs = tuple(doc for doc in self.retrieval.documents
+                             if doc.metadata['topic'] == topic and doc.metadata['scheme_id'] in ids)
+                return {'documents': docs, 'sources': self.knowledge.references(
+                    source for doc in docs for source in doc.metadata['source_ids'])}
+            # Embeddings may rank unresolved catalog candidates. They never select a scheme by themselves.
+            semantic = len(uncertain) > 1 and not turn.get('facts_changed') and not turn.get('clarify')
+            query = self.mask_numbers(turn['message']) if semantic else topic
+            result = await self.retrieval.search(query, scheme_ids=scheme_ids, topic=topic, semantic=semantic)
+            sources = self.knowledge.references(
+                source_id for doc in result.documents for source_id in doc.metadata['source_ids']
+            )
+            return {
+                'documents': result.documents, 'sources': sources,
+                'error': turn.get('error') or ('retrieval_fallback' if result.used_fallback else None),
+            }
 
     def assess_eligibility(self, turn: Turn) -> dict:
         selected = turn.get('selected_scheme')
@@ -617,7 +619,9 @@ class ConversationGraph:
             order = ('answer', 'next_step')
         if action == Intent.BENEFITS and turn.get('semantic_called'):
             facts['next_step'] = say(language, 'more_details')
-        if (len(facts) > 1 and not (assessment and assessment.criteria) and not question and not error and self.provider.enabled and not turn.get('replay')
+        known_wording = (self.settings.finale_short_speech and scheme is not None
+                         and not turn.get('semantic_called') and action in {Intent.INFORMATION, Intent.CRITERIA})
+        if (not known_wording and len(facts) > 1 and not (assessment and assessment.criteria) and not question and not error and self.provider.enabled and not turn.get('replay')
                 and (action in {Intent.INFORMATION, Intent.CRITERIA} or turn.get('semantic_called') or turn.get('details_requested'))):
             try:
                 wording = await self.provider.structured(
@@ -665,9 +669,16 @@ class ConversationGraph:
             error = error or 'provider_unavailable'
         status = ('rejected' if error == 'sensitive_input' else
                   'degraded' if error else 'unsupported' if intent == Intent.UNSUPPORTED else 'ok')
+        spoken = speech
+        if (self.settings.finale_short_speech and not turn.get('details_requested') and not turn.get('clarify')
+                and not has_any(normalize(turn['message']), ('all documents', 'सर्व कागदपत्रे', 'सभी दस्तावेज'))):
+            if checklist is not None:
+                spoken = document_summary(language, name, checklist, context['applicant'].is_bpl, brief=True)
+            elif assessment is not None and assessment.status == AssessmentStatus.INSUFFICIENT_INFORMATION and question:
+                spoken = say(language, 'short_check_pending', question=question)
         response = ChatResponse(
             conversation_id=turn['conversation_id'], intent=intent, language=language,
-            display_text=speech, speech_text=speech, scheme_ids=tuple(card.id for card in cards), scheme_cards=cards,
+            display_text=speech, speech_text=spoken, scheme_ids=tuple(card.id for card in cards), scheme_cards=cards,
             active_scheme_id=context['scheme_id'] if context['pending'] != 'scheme' else None,
             applicant_changed=turn.get('applicant_changed', False), screening_changed=turn.get('screening_changed', False),
             eligibility=assessment, candidate_assessments=candidate_assessments,

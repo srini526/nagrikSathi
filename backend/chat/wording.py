@@ -36,6 +36,11 @@ COPY = {
     'application_short': ('Ask the Talathi office or the Tehsildar’s Special Assistance branch for the prescribed form. Get a receipt when you submit it.', 'निर्धारित फ़ॉर्म के लिए तलाठी कार्यालय या तहसीलदार की विशेष सहायता शाखा में पूछें। आवेदन जमा करने पर रसीद लें।', 'विहित अर्ज तलाठी कार्यालयात किंवा तहसीलदारांच्या विशेष सहाय्य शाखेत मागा. अर्ज दिल्यावर पावती घ्या.'),
     'application': ('For {name}, ask the Talathi office or the Tehsildar’s Special Assistance branch for the prescribed form. Ask for a receipt when you submit it.', '{name} के लिए निर्धारित फ़ॉर्म तलाठी कार्यालय या तहसीलदार की विशेष सहायता शाखा से माँगें। फ़ॉर्म जमा करने पर रसीद लें।', '{name} या योजनेचा विहित अर्ज तलाठी कार्यालयात किंवा तहसीलदारांच्या विशेष सहाय्य शाखेत मागा. अर्ज दिल्यावर पावती घ्या.'),
     'documents': ('For {name}, start with {items}. The receiving office can confirm which other documents apply.', '{name} के लिए {items} तैयार रखें। बाकी ज़रूरी कागज़ात की पुष्टि संबंधित कार्यालय से करें।', '{name} या योजनेसाठी {items} तयार ठेवा. आणखी कोणती कागदपत्रे लागतील ते संबंधित कार्यालयात तपासा.'),
+    'short_documents': ('Start with {items}. Check the full list with the receiving office.',
+                        '{items} तैयार रखें। पूरी सूची की पुष्टि संबंधित कार्यालय से करें।',
+                        '{items} तयार ठेवा. पूर्ण यादी संबंधित कार्यालयात तपासा.'),
+    'short_check_pending': ('One question to check eligibility. {question}', 'पात्रता जाँचने के लिए एक सवाल है। {question}',
+                            'पात्रता तपासण्यासाठी एक प्रश्न आहे. {question}'),
     'document_list': ('I’ve prepared the document checklist for {name}. Confirm the list with the receiving office.', 'मैंने {name} के लिए कागज़ात की सूची तैयार की है। संबंधित कार्यालय से सूची की पुष्टि करें।', '{name} या योजनेसाठी कागदपत्रांची यादी तयार केली आहे. संबंधित कार्यालयात ही यादी तपासून घ्या.'),
     'benefit_state': ('For {name}, the standard state-only payment is {amount} rupees per month for eligible recipients.', '{name} में पात्र लोगों के लिए केवल राज्य योजना की सामान्य राशि {amount} रुपये प्रति माह है।', '{name} या योजनेत पात्र लाभार्थ्यांसाठी केवळ राज्य योजनेची सामान्य रक्कम दरमहा {amount} रुपये आहे.'),
     'benefit_combined': ('For {name}, the standard combined Maharashtra amount is {amount} rupees per month for eligible recipients aged {age} or older.', '{name} में {age} वर्ष या उससे अधिक उम्र के पात्र लोगों के लिए महाराष्ट्र में कुल सामान्य राशि {amount} रुपये प्रति माह है।', '{name} या योजनेत {age} वर्षे किंवा अधिक वयाच्या पात्र लाभार्थ्यांसाठी महाराष्ट्रातील एकत्रित सामान्य रक्कम दरमहा {amount} रुपये आहे.'),
@@ -147,7 +152,7 @@ def criteria_parts(language: Language, scheme_id: str, name: str) -> dict[str, s
             for key, text in CRITERIA_COPY[scheme_id].items()}
 
 
-def document_summary(language: Language, name: str, checklist: Checklist, is_bpl: bool | None) -> str:
+def document_summary(language: Language, name: str, checklist: Checklist, is_bpl: bool | None, *, brief: bool = False) -> str:
     labels = []
     tailored = []
     for doc in checklist.required_documents:
@@ -157,7 +162,9 @@ def document_summary(language: Language, name: str, checklist: Checklist, is_bpl
                 tailored.append(label)
             elif not doc.route:
                 labels.append(label)
-    items = [*labels, *tailored]
+    items = [*(labels[:2] if brief else labels), *tailored]
+    if brief and items:
+        return say(language, 'short_documents', items=', '.join(items))
     return say(language, 'documents', name=name, items=', '.join(items)) if items else say(language, 'document_list', name=name)
 
 

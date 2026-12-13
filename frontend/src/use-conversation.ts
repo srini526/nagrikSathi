@@ -4,6 +4,7 @@ import type { ChatReply, Language, SubmittedReply, Turn } from './contracts'
 import { initialLanguage, readPreference, savePreference, type CopyKey } from './language'
 import { dispatchUiAction, validatedUiAction } from './ui-actions'
 import { canDetectSpeech, canRecord, RecordingError, ReplyAudio, startRecording } from './media'
+import { clearVoiceTiming, measureVoice, readServerTiming, recordPlayback, type VoiceTurnTiming } from './voice-timing'
 import { continuousVoiceDefaults } from './voice-activity'
 
 type VoiceStatus = {
@@ -28,10 +29,8 @@ type VoiceLoop = {
   lastSpeechAt?: number
 }
 
-function measureVoice(stage: 'end-of-speech' | 'stt' | 'chat' | 'tts' | 'playback-start' | 'turn', start: number) {
-  const name = 'nagriksaathi.voice.' + stage
-  performance.clearMeasures(name)
-  performance.measure(name, { start, end: performance.now() })
+function audioKey(reply: SubmittedReply) {
+  return reply.voiceId ? reply.message.conversation_id + '/' + reply.message.language + '/' + reply.voiceId : undefined
 }
 
 function releaseLoop(loop: VoiceLoop | null) {
@@ -98,6 +97,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
   const idleTimer = useRef<number | undefined>(undefined)
   const statusCheck = useRef<AbortController>(null)
   const recording = useRef<Awaited<ReturnType<typeof startRecording>>>(null)
+  const reviewTiming = useRef<{ started: number; ready: number }>(null)
   const turnId = useRef(0)
   const navigation = useRef(0)
   const autoSend = useRef<ReturnType<typeof setInterval> | undefined>(undefined)
@@ -277,14 +277,20 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     recording.current = null
     setPhase('transcribing')
     const started = performance.now()
+    reviewTiming.current = null
+    clearVoiceTiming('end-of-speech', 'stt', 'confirmation', 'chat', 'llm', 'retrieval', 'tts', 'tts-generation',
+      'audio-transfer', 'cache-server', 'cache-browser', 'cache-miss', 'playback-start', 'turn', 'system')
+    if (loop?.lastSpeechAt !== undefined) measureVoice('end-of-speech', loop.lastSpeechAt, started - loop.lastSpeechAt)
     try {
       const path = loop ? 'voice/transcribe?continuous=true' : 'voice/transcribe'
       const result = await request<Transcript>(path, controller.signal, (res) => res.json(), {
         method: 'POST', headers: { 'Content-Type': audio.type }, body: audio,
       })
       if (operation.current !== controller || checkExpiry() || (loop && !canContinue(loop))) return
-      if (loop) measureVoice('stt', started)
+      const ready = performance.now()
+      measureVoice('stt', started, ready - started)
       if (!result.transcript?.trim()) throw new ApiError(422, '')
+      reviewTiming.current = { started: loop?.lastSpeechAt ?? started, ready }
       setTranscript(result)
       setTranscriptionFailures(0)
       finish(controller, 'confirming')
@@ -295,7 +301,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
           if (--remaining === 0) {
             stopAutoSend()
             // This callback has the recording render's closure. Submit through the current review state.
-            void submitCurrent.current()
+            void submitCurrent.current(undefined, true)
           } else {
             setCountdown(remaining)
           }
@@ -381,7 +387,6 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
         onSpeechEnd: loop ? (lastSpeechAt) => {
           if (operation.current !== controller || !canContinue(loop)) return
           loop.lastSpeechAt = lastSpeechAt
-          measureVoice('end-of-speech', lastSpeechAt)
         } : undefined,
         onComplete: (audio) => void transcribe(audio, controller, loop),
         onError: (issue) => {
@@ -425,16 +430,19 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     if (loop && controller) resumeAfterPlayback(loop, controller)
   }
 
-  function playAudio(loop?: VoiceLoop, controller?: AbortController) {
+  function playAudio(loop?: VoiceLoop, controller?: AbortController, timing?: VoiceTurnTiming, cached = false) {
+    const started = performance.now()
+    if (cached) {
+      clearVoiceTiming('tts', 'tts-generation', 'audio-transfer', 'cache-server', 'cache-miss')
+      measureVoice('cache-browser', started, 0)
+    }
     if (loop && controller) {
       if (!canContinue(loop) || operation.current !== controller) return
       loopPlayback.current = controller
       setPhase('speaking')
-      const started = performance.now()
       player.play(() => resumeAfterPlayback(loop, controller), () => failLoop(loop, 'playbackError'), () => {
         if (loopPlayback.current !== controller || !canContinue(loop)) return
-        measureVoice('playback-start', started)
-        if (loop.lastSpeechAt !== undefined) measureVoice('turn', loop.lastSpeechAt)
+        recordPlayback(started, timing)
       })
       return
     }
@@ -444,31 +452,40 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     player.play(() => setPhase('idle'), () => {
       setPhase('idle')
       setError('playbackError')
-    })
+    }, () => recordPlayback(started, timing))
   }
 
-  async function synthesize(result: SubmittedReply, controller: AbortController, loop?: VoiceLoop) {
+  async function synthesize(result: SubmittedReply, controller: AbortController, loop?: VoiceLoop, timing?: VoiceTurnTiming) {
     synthesisOperation.current = controller
     setPhase('synthesizing')
     const started = performance.now()
     try {
       const path = loop ? 'voice/synthesize?continuous=true' : 'voice/synthesize'
-      const audio = await request(path, controller.signal, (res) => res.blob(), {
+      clearVoiceTiming('tts', 'tts-generation', 'audio-transfer', 'cache-server', 'cache-browser', 'cache-miss')
+      const { audio, headersAt, server } = await request(path, controller.signal, async (res) => {
+        const headersAt = performance.now()
+        const server = res.headers.get('Server-Timing')
+        return { audio: await res.blob(), headersAt, server }
+      }, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ conversation_id: result.message.conversation_id, response_id: result.voiceId }),
       })
       if (operation.current !== controller || checkExpiry() || (loop && !canContinue(loop))) return
       if (audio.type !== 'audio/wav' || !audio.size) throw new Error('Invalid spoken audio')
-      player.load(audio)
-      setAudioReady(true)
-      if (loop) {
-        measureVoice('tts', started)
-        playAudio(loop, controller)
-      } else {
-        finish(controller)
-        playAudio()
+      const received = performance.now()
+      measureVoice('tts', started, received - started)
+      measureVoice('audio-transfer', headersAt, received - headersAt)
+      const generation = readServerTiming(server, 'tts-generation')
+      if (generation !== undefined) {
+        measureVoice('tts-generation', started, generation)
+        measureVoice('cache-miss', started, 0)
       }
+      if (readServerTiming(server, 'cache-hit') !== undefined) measureVoice('cache-server', started, 0)
+      player.load(audio, audioKey(result))
+      setAudioReady(true)
+      if (!loop) finish(controller)
+      playAudio(loop, controller, timing)
     } catch (cause) {
       if (operation.current !== controller) return
       if (cause instanceof ApiError && (cause.status === 410 ||
@@ -495,7 +512,7 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     }).catch(() => undefined)
   }
 
-  async function submit(suggestion?: string) {
+  async function submit(suggestion?: string, autoConfirmed = false) {
     if (checkExpiry()) return
     if (operation.current && operation.current !== synthesisOperation.current) return
     const fromVoice = phase === 'confirming'
@@ -504,6 +521,11 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     const message = (suggestion ?? (fromVoice ? transcript?.transcript : draft))?.trim()
     if ((!fromVoice && !['idle', 'speaking', 'synthesizing'].includes(phase)) || !message || message.length > 1200) return
     if (!backendReady) return
+    const review = fromVoice ? reviewTiming.current : null
+    const confirmed = performance.now()
+    const confirmation = review ? confirmed - review.ready : 0
+    const timing = review ? { started: review.started, confirmation: autoConfirmed ? 0 : confirmation } : undefined
+    if (review) measureVoice('confirmation', review.ready, confirmation)
     stopAutoSend()
     if (phase === 'speaking' || phase === 'synthesizing') stop()
     stopGuide()
@@ -533,8 +555,9 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       }
       chatStarted = performance.now()
       const path = loop ? 'chat?continuous=true' : 'chat'
-      return request<SubmittedReply>(path, signal, async (res) => ({
-        message: await res.json() as ChatReply, voiceId: res.headers.get('X-Voice-Response-Id'),
+      return request(path, signal, async (res) => ({
+        result: { message: await res.json() as ChatReply, voiceId: res.headers.get('X-Voice-Response-Id') },
+        server: res.headers.get('Server-Timing'),
       }), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -543,14 +566,20 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     }
 
     try {
-      const result = await send()
+      const { result, server } = await send()
       if (operation.current !== controller || checkExpiry() || (loop && !canContinue(loop))) return
       if (result.message.conversation_id !== conversationId.current) {
         if (loop) failLoop(loop, 'chatError', true)
         else finish(controller)
         return
       }
-      if (loop && chatStarted !== undefined) measureVoice('chat', chatStarted)
+      if (fromVoice && chatStarted !== undefined) {
+        measureVoice('chat', chatStarted)
+        for (const stage of ['retrieval', 'llm']) {
+          const duration = readServerTiming(server, stage)
+          if (duration !== undefined) measureVoice(stage, chatStarted, duration)
+        }
+      }
       let replayRequested = false
       let homeRequested = false
       const current = navigation.current === startedIn
@@ -567,11 +596,11 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       if (replayRequested) {
         setTranscript(undefined)
         if (!suggestion && !fromVoice) setDraft('')
-        if (result.voiceId && reply?.voiceId === result.voiceId && player.ready) {
+        if (player.matches(audioKey(result))) {
           if (!loop) finish(controller)
-          playAudio(loop, controller)
+          playAudio(loop, controller, timing, true)
         } else if (result.voiceId && voice?.synthesis_available) {
-          await synthesize(result, controller, loop)
+          await synthesize(result, controller, loop, timing)
         } else if (loop) {
           failLoop(loop, 'speechError')
         } else {
@@ -591,8 +620,9 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       const turn = { id: ++turnId.current, action, input: result.message.status === 'rejected' ? null : message, language, reply: result }
       const resetRequested = result.message.intent === 'reset_conversation'
       const confirmReset = result.message.intent === 'confirm_reset_conversation'
-      player.clear()
-      setAudioReady(false)
+      const reusable = !resetRequested && !result.message.applicant_changed && player.matches(audioKey(result))
+      if (!reusable) player.clear()
+      setAudioReady(reusable)
       setTurns((previous) => {
         if (resetRequested || result.message.applicant_changed) return [turn]
         const recent = previous.slice(-23)
@@ -623,7 +653,12 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
       } else if (loop && result.message.provider_failed) {
         failLoop(loop, 'chatError')
       } else if (fromVoice && voice?.synthesis_available && result.voiceId && current) {
-        await synthesize(result, controller, loop)
+        if (reusable) {
+          if (!loop) finish(controller)
+          playAudio(loop, controller, timing, true)
+        } else {
+          await synthesize(result, controller, loop, timing)
+        }
       } else if (loop) {
         failLoop(loop, 'speechError')
       } else {
@@ -649,8 +684,8 @@ export function useConversation(apiUrl: string | undefined, backendReady: boolea
     if (checkExpiry()) return
     if (phase !== 'idle' || operation.current || !reply?.voiceId) return
     stopGuide()
-    if (player.ready) {
-      playAudio()
+    if (player.matches(audioKey(reply))) {
+      playAudio(undefined, undefined, undefined, true)
     } else if (backendReady) {
       const controller = begin('synthesizing')
       if (controller) void synthesize(reply, controller)

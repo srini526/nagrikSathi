@@ -174,14 +174,20 @@ export async function startRecording(options: RecordingOptions) {
 export class ReplyAudio {
   private audio?: HTMLAudioElement
   private url?: string
+  private key?: string
   private playCount = 0
 
   get ready() {
     return Boolean(this.audio)
   }
 
-  load(blob: Blob) {
+  matches(key: string | undefined) {
+    return !!key && key === this.key && this.ready
+  }
+
+  load(blob: Blob, key?: string) {
     this.clear()
+    this.key = key
     this.url = URL.createObjectURL(blob)
     this.audio = new Audio(this.url)
   }
@@ -223,6 +229,7 @@ export class ReplyAudio {
     this.audio?.load()
     if (this.url) URL.revokeObjectURL(this.url)
     this.url = undefined
+    this.key = undefined
     this.audio = undefined
   }
 }

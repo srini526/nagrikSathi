@@ -51,7 +51,7 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
-    expose_headers=[VOICE_RESPONSE_HEADER],
+    expose_headers=[VOICE_RESPONSE_HEADER, "Server-Timing"],
 )
 app.include_router(router)
 app.include_router(chat_router)
